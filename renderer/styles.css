@@ -300,7 +300,6 @@ body:hover .hint { opacity: 1; }
 .icon-pop { position: fixed; translate: -50% -105%; line-height: 1; filter: drop-shadow(0 6px 18px rgba(0,0,0,.5)); font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; opacity: 0; will-change: transform; }
 
 /* --- Word cloud --- */
-.cloud { position: absolute; inset: 0; perspective: 900px; transform-style: preserve-3d; overflow: hidden; }
 .cl { position: absolute; left: 50%; top: 50%; width: max-content; max-width: 62vw; text-align: center; font-weight: 800; font-stretch: 112%;
   font-size: calc(clamp(26px, 3.4vw, 64px) * var(--lyricScale)); line-height: 1.08; letter-spacing: -.02em;
   opacity: .14; filter: blur(2.5px); transition: transform 1.4s cubic-bezier(.2,.8,.2,1), opacity 1.2s, filter 1.2s; will-change: transform; }
@@ -376,8 +375,6 @@ body:hover .hint { opacity: 1; }
 .constel path { fill: none; stroke: rgba(190,210,255,.55); stroke-width: 1.2; stroke-dasharray: 2 6; }
 
 /* --- Waveform --- */
-.wave-words .w { position: absolute; translate: -50% -135%; white-space: nowrap; font-weight: 700; font-size: calc(clamp(22px, 2.5vw, 48px) * var(--lyricScale)); opacity: .3; transition: opacity .3s, text-shadow .3s; }
-.wave-words .w.on { opacity: 1; text-shadow: 0 0 20px rgba(255,255,255,.45); }
 
 /* --- Cinema --- */
 .cine { position: absolute; inset: 0; overflow: hidden; }
@@ -702,3 +699,72 @@ body:not(.player-hidden) .vhs-osd.bl { bottom: 22vh; }
 
 /* screen effects canvas: above the lyrics, under the player and the edge lights */
 .vfx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 7; mix-blend-mode: screen; }
+
+/* =====================================================================
+   v1.5 styles: Magazine cover, Receipt, Label maker, Letter board
+   ===================================================================== */
+/* ---- Magazine cover ---- */
+.mag { position: absolute; inset: 0; overflow: hidden; background: #111; color: #fff; --c1: #ff3b30; --c2: #ffd84a; }
+.mag-photo { position: absolute; inset: -4%; background: center / cover no-repeat; filter: saturate(1.15) contrast(1.05); animation: magPan 38s ease-in-out infinite alternate; }
+@keyframes magPan { from { transform: scale(1.06) translate(-1%, -1%); } to { transform: scale(1.16) translate(1.5%, 1%); } }
+.mag-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.45), transparent 30%, transparent 45%, rgba(0,0,0,.75) 88%); }
+.mag-top { position: absolute; left: 4vw; right: 4vw; top: 3.4vh; display: flex; justify-content: space-between; font: 700 1.9vh/1 "LW Space", sans-serif; letter-spacing: .08em; }
+.mag-mast { position: absolute; left: 3vw; right: 3vw; top: 5vh; font-family: "LW Playfair", serif; font-weight: 900; line-height: .86; letter-spacing: -.03em; text-transform: uppercase; color: var(--c1);
+  white-space: nowrap; overflow: hidden; text-shadow: 0 .02em .08em rgba(0,0,0,.25); }
+.mag-head { position: absolute; left: 4vw; width: 58vw; bottom: 21vh; }
+.mag-h { font-family: "LW Archivo", sans-serif; font-weight: 900; font-stretch: 112%; line-height: .98; text-transform: uppercase; text-shadow: 0 .04em .18em rgba(0,0,0,.6); }
+.mag-h .mw { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .05em; }
+.mag-h .w { display: inline-block; }
+.mag-h .w:not(.on) { visibility: hidden; }
+.mag-side { position: absolute; right: 4vw; top: 34vh; width: 25vw; display: grid; gap: 2.4vh; text-align: right; }
+.mag-cl { font: 600 2.4vh/1.25 "LW Fraunces", serif; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+.mag-cl b { display: block; font: 800 1.6vh/1.4 "LW Space", sans-serif; letter-spacing: .1em; color: var(--c2); }
+.mag-sticker { position: absolute; right: 7vw; top: 20vh; width: 13vh; height: 13vh; border-radius: 50%; display: grid; place-items: center; background: var(--c2); color: #111;
+  font: 900 2.2vh/1 "LW Archivo", sans-serif; text-align: center; transform: rotate(12deg); box-shadow: 0 .6vh 2vh rgba(0,0,0,.35); animation: magSpin 6s ease-in-out infinite; }
+@keyframes magSpin { 50% { transform: rotate(-8deg) scale(1.06); } }
+.mag-barcode { position: absolute; right: 4vw; bottom: 5vh; padding: 1vh 1vw .6vh; background: #fff; color: #111; display: grid; gap: .4vh; justify-items: center; font: 600 1.2vh/1 "LW Mono", monospace; }
+.mag-barcode i { width: 9vw; height: 5vh; background: repeating-linear-gradient(90deg, #111 0 2px, transparent 2px 4px, #111 4px 5px, transparent 5px 8px, #111 8px 11px, transparent 11px 12px); }
+
+/* ---- Receipt ---- */
+.rcpt { position: absolute; inset: 0; display: grid; justify-items: center; }
+.rcpt-paper { position: absolute; top: 0; bottom: 21vh; width: min(36vw, 62vh); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 12vh); mask-image: linear-gradient(180deg, transparent, #000 12vh); }
+.rcpt-roll { flex: none; padding: 8vh 2.2vw 2vh; background: #f7f5ef; color: #222; font: 500 calc(min(1.35vw, 2.3vh) * var(--lyricScale))/1.45 "LW Mono", monospace;
+  transition: transform .7s cubic-bezier(.3,.8,.3,1); box-shadow: 0 0 4vh rgba(0,0,0,.4);
+  background-image: linear-gradient(90deg, rgba(0,0,0,.03), transparent 8%, transparent 92%, rgba(0,0,0,.03)); }
+.rcpt-head { display: grid; justify-items: center; gap: .3em; text-align: center; }
+.rcpt-head b { font-size: 1.5em; letter-spacing: .06em; }
+.rcpt-rule { margin: 1em 0; border-top: 2px dashed #999; }
+.rcpt-items { display: grid; gap: .55em; }
+.rcpt-item { display: grid; grid-template-columns: 2.2em 1fr auto; gap: .8em; align-items: start; }
+.rcpt-qty { color: #888; }
+.rcpt-price { font-weight: 700; }
+.rcpt-item.cur .rcpt-txt { font-weight: 700; }
+.rcpt .w:not(.on) { opacity: 0; }
+.rcpt-item:not(.cur) .w { opacity: 1; }
+.rcpt-total { margin-top: .6em; padding-top: .6em; border-top: 2px dashed #999; display: flex; justify-content: space-between; flex-wrap: wrap; font-weight: 800; font-size: 1.2em; }
+.rcpt-total em { flex-basis: 100%; text-align: center; font-style: normal; font-weight: 500; font-size: .7em; margin-top: 1em; }
+.rcpt-slot { position: absolute; bottom: calc(21vh - 1.4vh); width: min(42vw, 70vh); height: 2.8vh; border-radius: 1vh; background: linear-gradient(#2a2a2e, #0c0c0e); box-shadow: 0 1.2vh 3vh rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.12); }
+
+/* ---- Label maker ---- */
+.lbl { position: absolute; inset: 0; overflow: hidden; }
+.tape { position: absolute; white-space: nowrap; padding: .32em .7em .28em; background: var(--bg); color: var(--fg); border-radius: .12em;
+  font-family: "LW Archivo", sans-serif; font-weight: 800; line-height: 1.1; font-stretch: 112%; text-transform: uppercase; letter-spacing: .12em;
+  box-shadow: 0 .25em .6em rgba(0,0,0,.45), inset 0 .08em 0 rgba(255,255,255,.18), inset 0 -.08em 0 rgba(0,0,0,.25);
+  background-image: linear-gradient(180deg, rgba(255,255,255,.12), transparent 40%, rgba(0,0,0,.12)); }
+.tape .w { display: inline-block; text-shadow: 0 -1px 0 rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.35); }
+.tape .w:not(.on) { opacity: 0; }
+.tape:not(.cur) { filter: saturate(.75) brightness(.85); }
+
+/* ---- Letter board ---- */
+.lb { position: absolute; inset: 0; display: grid; place-items: center; }
+.lb-board { position: relative; width: min(78vw, 140vh); height: min(56vh, 46vw); padding: 2.2vmin; border-radius: .8vmin;
+  background: linear-gradient(135deg, #b08155, #8a5d35 45%, #a8784b); box-shadow: 0 3vh 6vh rgba(0,0,0,.55); margin-bottom: 10vh; }
+.lb-rows { position: relative; width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; border-radius: .3vmin;
+  background: #141414 repeating-linear-gradient(180deg, transparent 0 .9vh, rgba(255,255,255,.06) .9vh 1.05vh, rgba(0,0,0,.5) 1.05vh 1.2vh);
+  box-shadow: inset 0 .6vh 1.6vh rgba(0,0,0,.8); }
+.lb-line { grid-area: 1 / 1; max-width: 88%; text-align: center; line-height: 1.55; font-family: "LW Space", sans-serif; font-weight: 600; }
+.lb .w { display: inline-block; margin: 0 .25em; white-space: nowrap; }
+.lb-l { display: inline-block; }
+.lb-c { display: inline-block; font-style: normal; color: #f4f1ea; transform: rotate(var(--r)) translateY(var(--y)); text-shadow: 0 .05em 0 rgba(0,0,0,.6), 0 .1em .2em rgba(0,0,0,.4); padding: 0 .02em; }
+.lb .w:not(.on) .lb-l { visibility: hidden; }

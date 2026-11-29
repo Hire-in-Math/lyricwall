@@ -4,13 +4,13 @@
 const Vibe = (() => {
   const VIBES = {
     hype:       { label: 'hype / party rap',   styles: ['kinetic', 'shockwave', 'tunnel', 'cutout', 'vhs', 'comic'] },
-    rap:        { label: 'rap',                styles: ['kinetic', 'cutout', 'spotlight', 'poster', 'shockwave', 'grid'] },
+    rap:        { label: 'rap',                styles: ['kinetic', 'cutout', 'magazine', 'poster', 'spotlight', 'labels'] },
     party:      { label: 'party / dance',      styles: ['tunnel', 'kinetic', 'comic', 'titles', 'shockwave', 'spotlight'] },
     electronic: { label: 'electronic',         styles: ['tunnel', 'spotlight', 'vhs', 'titles', 'neon', 'ticker'] },
-    chill:      { label: 'chill / R&B',        styles: ['ink', 'vhs', 'cinema', 'stars', 'titles', 'neon'] },
-    pop:        { label: 'pop',                styles: ['chat', 'comic', 'kinetic', 'poster', 'cutout', 'polaroid'] },
-    rock:       { label: 'rock',               styles: ['stack', 'vhs', 'poster', 'shockwave', 'cutout', 'tunnel'] },
-    acoustic:   { label: 'acoustic / indie',   styles: ['polaroid', 'editorial', 'titles', 'poster', 'cinema', 'ink'] },
+    chill:      { label: 'chill / R&B',        styles: ['ink', 'vhs', 'cinema', 'stars', 'letterboard', 'magazine'] },
+    pop:        { label: 'pop',                styles: ['chat', 'comic', 'magazine', 'poster', 'cutout', 'letterboard', 'receipt'] },
+    rock:       { label: 'rock',               styles: ['stack', 'vhs', 'poster', 'labels', 'cutout', 'magazine'] },
+    acoustic:   { label: 'acoustic / indie',   styles: ['polaroid', 'editorial', 'letterboard', 'receipt', 'titles', 'poster'] },
   };
   // genre keywords → vibe points
   const GENRE_RULES = [

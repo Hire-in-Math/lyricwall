@@ -289,4 +289,161 @@
       setTimeout(() => leave(b, { scale: 0, opacity: 0, duration: 300 }), 1300);
     },
   };
+
+  // =====================================================================
+  // Magazine cover: the album art is the cover photo, the song is the masthead,
+  // and each lyric becomes the headline. Earlier lines drop into the cover-line column.
+  // =====================================================================
+  const MON_LONG = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+  const KICKERS = ['EXCLUSIVE', 'PLUS', 'INSIDE', 'THE INTERVIEW', 'COVER STORY', 'SPECIAL'];
+  V.magazine = {
+    font: 'playfair',
+    init() {
+      const tr = state.track || {}, d = new Date(), cs = colors();
+      const mast = (tr.title || 'LyricWall').replace(/\s*[([].*$/, '');
+      $l().innerHTML = `<div class="mag" style="--c1:${rgb(cs[0])};--c2:${rgb(cs[1 % cs.length])}">
+        <div class="mag-photo" ${tr.artData ? `style="background-image:url('${tr.artData}')"` : ''}></div>
+        <div class="mag-shade"></div>
+        <div class="mag-top"><span>${MON_LONG[d.getMonth()]} ${d.getFullYear()}</span><span>ISSUE ${String(hash(mast) % 90 + 10)}</span></div>
+        <div class="mag-mast" style="font-size:${Math.min(19, 150 / Math.max(4, mast.length)).toFixed(2)}vw">${esc(mast)}</div>
+        <div class="mag-side"></div>
+        <div class="mag-head"></div>
+        <div class="mag-sticker"><span>NEW<br>MUSIC</span></div>
+        <div class="mag-barcode"><i></i><span>${esc(tr.artist || '')}</span></div>
+      </div>`;
+      this.n = 0;
+      const lift = (c) => (lum(c) < 0.45 ? c.map((v) => Math.min(255, v * 0.55 + 125)) : c);
+      const mg = $l().querySelector('.mag'); mg.style.setProperty('--c1', rgb(lift(cs[0]))); mg.style.setProperty('--c2', rgb(lift(cs[1 % cs.length])));
+      const m = $l().querySelector('.mag-mast');
+      requestAnimationFrame(() => { let fs = parseFloat(m.style.fontSize); while (m.scrollWidth > m.clientWidth + 1 && fs > 3) { fs -= 0.4; m.style.fontSize = fs + 'vw'; } });
+      A()?.animate(m, { opacity: [0, 1], y: ['-30%', '0%'], duration: 900, ease: 'outExpo' });
+    },
+    line(idx) {
+      const head = $l().querySelector('.mag-head'), side = $l().querySelector('.mag-side'); if (!head) return [];
+      // the old headline becomes a cover line in the side column
+      const old = head.firstElementChild;
+      if (old && old.dataset.text) {
+        const cl = mk('div', 'mag-cl', `<b>${KICKERS[this.n++ % KICKERS.length]}</b>${esc(old.dataset.text)}`);
+        side.prepend(cl);
+        A()?.animate(cl, { opacity: [0, 1], x: ['30%', '0%'], duration: 600, ease: 'outExpo' });
+        [...side.children].slice(3).forEach((x) => leave(x, { opacity: 0, duration: 300 }));
+      }
+      head.innerHTML = '';
+      const h = mk('div', 'mag-h'); head.appendChild(h);
+      if (idx < 0 || state.lines[idx].text === '♪') { h.innerHTML = gapHTML; return []; }
+      h.dataset.text = state.lines[idx].text;
+      const list = spans(idx), chars = state.lines[idx].text.length;
+      h.style.fontSize = `calc(min(${Math.min(6.2, 150 / Math.max(chars, 14)).toFixed(2)}vw, 10vh) * var(--lyricScale))`;
+      list.forEach((s) => { const m = mk('span', 'mw'); m.appendChild(s); h.appendChild(m); h.appendChild(document.createTextNode(' ')); });
+      return list;
+    },
+    onWord(s) { A()?.animate(s, { y: ['100%', '0%'], duration: 420, ease: 'outExpo' }); },
+  };
+
+  // =====================================================================
+  // Receipt: the lyrics print out of a receipt printer, each line priced at its timestamp.
+  // =====================================================================
+  const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  V.receipt = {
+    font: 'mono',
+    init() {
+      const tr = state.track || {}, d = new Date();
+      $l().innerHTML = `<div class="rcpt">
+        <div class="rcpt-paper"><div class="rcpt-roll">
+          <div class="rcpt-head"><b>LYRICWALL RECORDS</b><span>${esc(tr.title || '')}</span><span>${esc(tr.artist || '')}</span>
+          <span>${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>
+          <div class="rcpt-rule"></div>
+          <div class="rcpt-items"></div>
+        </div></div>
+        <div class="rcpt-slot"></div>
+      </div>`;
+      this.count = 0;
+    },
+    line(idx) {
+      const items = $l().querySelector('.rcpt-items'); if (!items) return [];
+      $l().querySelectorAll('.rcpt-item.cur').forEach((e) => e.classList.remove('cur'));
+      if (idx < 0) return [];
+      const it = mk('div', 'rcpt-item cur');
+      if (state.lines[idx].text === '♪') { it.innerHTML = '<span class="rcpt-txt">* * * instrumental * * *</span>'; items.appendChild(it); this.feed(); return []; }
+      const list = spans(idx);
+      const txt = mk('span', 'rcpt-txt'); list.forEach((s) => { txt.appendChild(s); txt.appendChild(document.createTextNode(' ')); });
+      it.appendChild(mk('span', 'rcpt-qty', String(++this.count).padStart(2, '0')));
+      it.appendChild(txt);
+      it.appendChild(mk('span', 'rcpt-price', mmss(state.lines[idx].t)));
+      items.appendChild(it);
+      // the last line of the song gets a total
+      if (idx === state.lines.length - 1) items.appendChild(mk('div', 'rcpt-total', `<span>TOTAL</span><span>${mmss(state.track?.durationMs || 0)}</span><em>THANK YOU FOR LISTENING</em>`));
+      while (items.children.length > 40) items.firstElementChild.remove();
+      this.feed();
+      return list;
+    },
+    // slide the paper up so the newest line sits just above the printer slot
+    feed() {
+      const roll = $l().querySelector('.rcpt-roll'), last = $l().querySelector('.rcpt-items')?.lastElementChild; if (!roll || !last || !A()) return;
+      A().animate(roll, { y: [last.offsetHeight + 8, 0], duration: 650, ease: 'outQuad' });
+    },
+    onWord(s) { A()?.animate(s, { opacity: [0, 1], duration: 160, ease: 'linear' }); },
+  };
+
+  // =====================================================================
+  // Label maker: each line is punched onto a strip of colored embossing tape and stuck on the wall.
+  // =====================================================================
+  const TAPES = [['#d7261e', '#fff'], ['#111', '#f4f4f4'], ['#1d4fd6', '#fff'], ['#178a3a', '#fff'], ['#f2c400', '#111'], ['#7a2bd6', '#fff']];
+  V.labels = {
+    font: 'archivo',
+    init() { $l().appendChild(mk('div', 'lbl')); this.row = 0; },
+    line(idx) {
+      const host = $l().querySelector('.lbl'); if (!host) return [];
+      $l().querySelectorAll('.tape.cur').forEach((e) => e.classList.remove('cur'));
+      if (idx < 0 || state.lines[idx].text === '♪') return [];
+      const ROWS = 6, row = this.row++ % ROWS;
+      // a strip already in this row peels off
+      host.querySelectorAll(`.tape[data-row="${row}"]`).forEach((t) => leave(t, { rotate: [t.dataset.rot, +t.dataset.rot + 25], y: '60vh', opacity: 0, duration: 700 }, 800));
+      const r = rand(hash(state.lines[idx].text + idx)), [bg, fg] = TAPES[Math.floor(r() * TAPES.length)];
+      const t = mk('div', 'tape cur'); t.dataset.row = row;
+      const rot = ((r() - 0.5) * 7).toFixed(1); t.dataset.rot = rot;
+      const chars = state.lines[idx].text.length, size = Math.min(3.4, 78 / (chars * 0.95));
+      t.style.cssText = `--bg:${bg};--fg:${fg};font-size:calc(min(${size.toFixed(2)}vw, 6.2vh) * var(--lyricScale));top:${(8 + row * 12).toFixed(1)}vh;left:${(4 + r() * Math.max(2, 90 - chars * size * 0.95)).toFixed(1)}vw;transform:rotate(${rot}deg)`;
+      const list = spans(idx);
+      list.forEach((s) => { t.appendChild(s); t.appendChild(document.createTextNode(' ')); });
+      host.appendChild(t);
+      A()?.animate(t, { clipPath: ['inset(0 100% 0 0)', 'inset(0 0% 0 0)'], duration: 500, ease: 'outQuad' });
+      return list;
+    },
+    onWord(s) { A()?.animate(s, { scale: [1.35, 1], duration: 180, ease: 'outQuad' }); },
+  };
+
+  // =====================================================================
+  // Letter board: white plastic letters pressed into a black felt sign, one word at a time.
+  // =====================================================================
+  V.letterboard = {
+    font: 'space',
+    init() { $l().innerHTML = '<div class="lb"><div class="lb-board"><div class="lb-rows"></div></div></div>'; },
+    line(idx) {
+      const rows = $l().querySelector('.lb-rows'); if (!rows) return [];
+      // pull the old letters off
+      const old = [...rows.querySelectorAll('.lb-l')];
+      if (old.length && A()) A().animate(old, { y: '-40vh', rotate: () => (Math.random() - 0.5) * 90, opacity: 0, duration: 600, delay: A().stagger(8), ease: 'inQuad' });
+      const holder = mk('div', 'lb-line'); rows.appendChild(holder);
+      [...rows.children].filter((c) => c !== holder).forEach((c) => setTimeout(() => c.remove(), 750));
+      if (idx < 0 || state.lines[idx].text === '♪') { holder.innerHTML = '<span class="w"><span class="lb-l">♪</span></span>'; return []; }
+      const list = spans(idx), r = rand(hash(state.lines[idx].text + idx)), chars = state.lines[idx].text.length;
+      holder.style.fontSize = `calc(min(${Math.min(5.2, 120 / Math.max(chars, 16)).toFixed(2)}vw, 9vh) * var(--lyricScale))`;
+      list.forEach((s) => {
+        const word = s.textContent.toUpperCase(); s.textContent = '';
+        [...word].forEach((ch) => {
+          // the outer letter animates; the inner one keeps its slightly crooked placement
+          const l = mk('span', 'lb-l'), c = mk('i', 'lb-c'); c.textContent = ch;
+          c.style.cssText = `--r:${((r() - 0.5) * 6).toFixed(1)}deg;--y:${((r() - 0.5) * 0.08).toFixed(3)}em`;
+          l.appendChild(c); s.appendChild(l);
+        });
+        holder.appendChild(s); holder.appendChild(document.createTextNode(' '));
+      });
+      return list;
+    },
+    onWord(s) {
+      const ls = s.querySelectorAll('.lb-l'); if (!A() || !ls.length) return;
+      A().animate(ls, { opacity: [0, 1], scale: [1.25, 1], duration: 220, delay: A().stagger(35), ease: 'outQuad' });
+    },
+  };
 })();

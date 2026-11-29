@@ -29,12 +29,30 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+      MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install
+      # LyricWall's own (self-signed) certificate, so macOS keeps the app's permissions across updates.
+      # Skipped if the MAC_CERT_P12 secret isn't set; the app is then built unsigned, like before.
+      - name: Load the Mac signing certificate
+        if: runner.os == 'macOS' && env.MAC_CERT_P12 != ''
+        run: |
+          KC="$RUNNER_TEMP/lyricwall.keychain-db"; KP="$(openssl rand -hex 12)"
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          echo "LW_SIGN_IDENTITY=LyricWall Self-Signed" >> "$GITHUB_ENV"
       - name: Build + upload to the release
         run: npx electron-builder --publish always
         env:

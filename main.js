@@ -1,5 +1,6 @@
 // LyricWall — main process: window, Spotify auth (PKCE), now-playing + lyrics fetching.
 const Local = require('./sources');
+const MacUpdate = require('./mac-update');
 const { app, BrowserWindow, ipcMain, shell, session, desktopCapturer, dialog, nativeImage, Menu, screen, clipboard } = require('electron');
 const http = require('http');
 const crypto = require('crypto');
@@ -164,12 +165,30 @@ function initUpdates() {
   autoUpdater.autoInstallOnAppQuit = !isMac;
   autoUpdater.on('checking-for-update', () => setUpdate({ state: 'checking' }));
   autoUpdater.on('update-not-available', () => setUpdate({ state: 'current', version: app.getVersion() }));
-  autoUpdater.on('update-available', (i) => setUpdate({ state: isMac ? 'available' : 'downloading', version: i.version, percent: 0 }));
+  autoUpdater.on('update-available', (i) => (isMac ? macDownload(i) : setUpdate({ state: 'downloading', version: i.version, percent: 0 })));
   autoUpdater.on('download-progress', (p) => setUpdate({ state: 'downloading', version: updateState.version, percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (i) => setUpdate({ state: 'ready', version: i.version }));
   autoUpdater.on('error', (e) => setUpdate({ state: 'error', message: String(e?.message || e).slice(0, 160) }));
   setTimeout(() => checkUpdates(false), 6000);
   setInterval(() => checkUpdates(false), 6 * 60 * 60 * 1000);
+}
+// Mac: LyricWall downloads and installs its own updates (see mac-update.js)
+let macReady = null, macBusy = false;
+async function macDownload(info) {
+  const why = MacUpdate.blocker();
+  if (why) return setUpdate({ state: 'available', version: info.version, manual: why });
+  if (macBusy || macReady?.version === info.version) return;
+  macBusy = true;
+  try {
+    setUpdate({ state: 'downloading', version: info.version, percent: 0 });
+    const { zip, dir } = await MacUpdate.download(info, (pct) => setUpdate({ state: 'downloading', version: info.version, percent: pct }));
+    const newApp = await MacUpdate.unpack(zip, dir);
+    await MacUpdate.verify(newApp);
+    macReady = { version: info.version, newApp };
+    setUpdate({ state: 'ready', version: info.version });
+  } catch (e) {
+    setUpdate({ state: 'available', version: info.version, manual: 'failed', message: String(e?.message || e).slice(0, 160) });
+  } finally { macBusy = false; }
 }
 function checkUpdates(manual) {
   if (!autoUpdater) { if (manual) setUpdate({ state: 'dev', version: app.getVersion() }); return; }
@@ -480,7 +499,10 @@ ipcMain.handle('appInfo', () => ({ version: app.getVersion(), platform: process.
 ipcMain.handle('updateStatus', () => updateState);
 ipcMain.handle('checkUpdates', () => { checkUpdates(true); return true; });
 ipcMain.handle('installUpdate', () => {
-  if (isMac) { shell.openExternal('https://github.com/Hire-in-Math/lyricwall/releases/latest/download/LyricWall-Mac.dmg'); return; }
+  if (isMac) {
+    if (macReady) { MacUpdate.installAndRelaunch(macReady.newApp); app.quit(); return; }
+    shell.openExternal('https://github.com/Hire-in-Math/lyricwall/releases/latest/download/LyricWall-Mac.dmg'); return;
+  }
   if (autoUpdater && updateState.state === 'ready') autoUpdater.quitAndInstall(false, true);
 });
 

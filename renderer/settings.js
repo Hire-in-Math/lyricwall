@@ -36,9 +36,14 @@ function deepMerge(base, over) {
   return out;
 }
 const EMBED = new URLSearchParams(location.search).has('embed');
+const RETIRED_STYLES = { cloud: 'stars', wave: 'focus' };
 const S = (() => {
   if (EMBED) return deepMerge(DEFAULTS, {});
-  try { return deepMerge(DEFAULTS, JSON.parse(localStorage.getItem('lw-settings') || '{}')); } catch { return deepMerge(DEFAULTS, {}); }
+  try {
+    const saved = deepMerge(DEFAULTS, JSON.parse(localStorage.getItem('lw-settings') || '{}'));
+    if (RETIRED_STYLES[saved.lyrics.style]) saved.lyrics.style = RETIRED_STYLES[saved.lyrics.style];
+    return saved;
+  } catch { return deepMerge(DEFAULTS, {}); }
 })();
 function sget(path) { return path.split('.').reduce((o, k) => o?.[k], S); }
 function sset(path, v) {
@@ -53,11 +58,11 @@ function sset(path, v) {
 const STYLE_GROUPS = [
   ['Automatic', [['auto', 'Auto-Vibe', 'Picks a style that fits each song from its genre and how the lyrics move.']]],
   ['Classic', [['chat', 'Messages', 'Chat bubbles with photo cards from real places.'], ['scroll', 'Scroll', 'A lyric sheet that scrolls; the current line stays sharp.'], ['focus', 'Karaoke', 'Big lines that fill in word by word.'], ['minimal', 'Minimal', 'One clean line at a time.']]],
-  ['Big type', [['kinetic', 'Kinetic', 'Words punch, slide and spin in like a lyric video.'], ['poster', 'Poster', 'Every line becomes a bold gig poster, words sliding up into place.'], ['cutout', 'Cutout', 'A ransom note: letters cut from magazines slap down as they\'re sung.'], ['grid', 'Split-flap grid', 'Words flip onto giant tiles. The chorus lights them up.'], ['editorial', 'Editorial spread', 'A magazine page: huge serif type beside the album art.'], ['stack', 'Gravity stack', 'Lines drop and pile up, then shatter on the chorus.'], ['fisheye', 'Fisheye lens', 'The sung word swells under a lens, with its icon above it.']]],
+  ['Big type', [['kinetic', 'Kinetic', 'Words punch, slide and spin in like a lyric video.'], ['poster', 'Poster', 'Every line becomes a bold gig poster, words sliding up into place.'], ['cutout', 'Cutout', 'A ransom note: letters cut from magazines slap down as they\'re sung.'], ['magazine', 'Magazine cover', 'The album art is the cover photo and each lyric is the headline.'], ['letterboard', 'Letter board', 'White plastic letters pressed into a black felt sign, word by word.'], ['grid', 'Split-flap grid', 'Words flip onto giant tiles. The chorus lights them up.'], ['editorial', 'Editorial spread', 'A magazine page: huge serif type beside the album art.'], ['stack', 'Gravity stack', 'Lines drop and pile up, then shatter on the chorus.'], ['fisheye', 'Fisheye lens', 'The sung word swells under a lens, with its icon above it.']]],
   ['Bass & motion', [['spotlight', 'Spotlight', 'A wall of hidden lyrics lit by a glowing orb that chases the singer.'], ['shockwave', 'Shockwave', 'Each line slams in and blasts the old words to the edges.'], ['tunnel', '3D tunnel', 'Lines fly out of the distance and rush past you.'], ['vhs', 'VHS tape', 'An old camcorder tape: scanlines, color bleed and glitches on the beat.']]],
-  ['Ambient', [['ink', 'Liquid ink', 'Crisp words that melt into colored smoke when the line ends.'], ['cloud', 'Word cloud', 'Lyrics float at different depths; the sung line zooms forward.'], ['stars', 'Constellation', 'Lines drift like stars and connect when they\'re sung.'], ['cinema', 'Cinema subtitles', 'Letterbox bars and movie subtitles over ambient light.'], ['neon', 'Neon sign', 'A glowing neon tube sign that lights up word by word.'], ['wave', 'Waveform', 'Words ride a live sound wave across the screen.']]],
+  ['Ambient', [['ink', 'Liquid ink', 'Crisp words that melt into colored smoke when the line ends.'], ['stars', 'Constellation', 'Lines drift like stars and connect when they\'re sung.'], ['cinema', 'Cinema subtitles', 'Letterbox bars and movie subtitles over ambient light.'], ['neon', 'Neon sign', 'A glowing neon tube sign that lights up word by word.']]],
   ['Cinematic', [['titles', 'Opening titles', 'Bold shapes in the album\'s colors sweep across, like a 60s movie intro.'], ['comic', 'Comic book', 'Panels cut from the album cover, speech bubbles, and POW! on the big words.']]],
-  ['Playful', [['polaroid', 'Polaroids', 'Each line is a photo dropped on a table.'], ['ticker', 'LED ticker', 'A glowing dot-matrix sign scrolling across the screen.'], ['terminal', 'Terminal', 'Lyrics type themselves out like live code.'], ['split', 'Call & response', 'Main vocals on one side, ad-libs and echoes on the other.']]],
+  ['Playful', [['receipt', 'Receipt', 'The lyrics print out of a receipt printer, each line priced at its timestamp.'], ['labels', 'Label maker', 'Each line is punched onto colored embossing tape and stuck on the wall.'], ['polaroid', 'Polaroids', 'Each line is a photo dropped on a table.'], ['ticker', 'LED ticker', 'A glowing dot-matrix sign scrolling across the screen.'], ['terminal', 'Terminal', 'Lyrics type themselves out like live code.'], ['split', 'Call & response', 'Main vocals on one side, ad-libs and echoes on the other.']]],
 ];
 const STYLE_LIST = STYLE_GROUPS.flatMap(([, list]) => list).filter((x) => x[0] !== 'auto');
 const AUTO_INFO = STYLE_GROUPS[0][1][0];
@@ -233,7 +238,13 @@ function renderItem(it) {
     const box = el('div', 'upd');
     box.appendChild(el('span', 'set-note', updateText()));
     const st = UI.update.state;
-    if (st === 'ready' || st === 'available') { const b = el('button', 'btn primary', st === 'ready' ? 'Restart to update' : 'Download'); b.onclick = () => window.lw?.installUpdate(); box.appendChild(b); }
+    if (st === 'ready' || st === 'available') { const b = el('button', 'btn primary', st === 'ready' ? 'Restart to update' : 'Download');
+      if (st === 'available' && UI.update.manual) box.appendChild(el('span', 'set-hint', {
+        dmg: 'Drag LyricWall into Applications first, then it can update itself.',
+        translocated: 'Move LyricWall into your Applications folder, then it can update itself.',
+        readonly: 'LyricWall can’t write to its folder, so download the new version instead.',
+        failed: 'The update didn’t download. ' + (UI.update.message || ''),
+      }[UI.update.manual] || '')); b.onclick = () => window.lw?.installUpdate(); box.appendChild(b); }
     else { const b = el('button', 'btn', 'Check now'); b.disabled = st === 'checking' || st === 'downloading'; b.onclick = () => { if (!window.lw) return; UI.update = { state: 'checking' }; renderSettings(); window.lw.checkUpdates(); }; box.appendChild(b); }
     row.appendChild(box);
   } else if (it.type === 'action') {

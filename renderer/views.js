@@ -28,39 +28,6 @@ const ExtraViews = (() => {
   const lineDur = (idx) => { const a = state.lines[idx], b = state.lines[idx + 1]; return a && b ? b.t - a.t : 4000; };
   const V = {};
 
-  // ---------- Word cloud: lines float at different depths; the active one zooms forward ----------
-  V.cloud = {
-    font: 'archivo',
-    init() {
-      const host = mk('div', 'cloud'); $l().appendChild(host);
-      const r = rand(hash(state.track?.id || 'x'));
-      state.lines.forEach((l, i) => {
-        if (isGap(i)) return;
-        const d = mk('div', 'cl'); d.dataset.i = i;
-        const x = (r() - 0.5) * 78, y = (r() - 0.5) * 70, z = -250 - r() * 700, rot = (r() - 0.5) * 8;
-        d.dataset.base = `translate(-50%,-50%) translate3d(${x}vw,${y}vh,${z}px) rotate(${rot}deg)`;
-        d.style.transform = d.dataset.base;
-        appendWords(d, spans(i));
-        host.appendChild(d);
-      });
-    },
-    line(idx) {
-      let words = [];
-      $l().querySelectorAll('.cl').forEach((d) => {
-        const i = +d.dataset.i;
-        d.classList.remove('active', 'past', 'near');
-        if (i === idx) {
-          d.classList.add('active'); d.style.transform = 'translate(-50%,-50%) translate3d(0,0,160px)';
-          words = [...d.querySelectorAll('.w')];
-        } else if (i < idx) {
-          d.classList.add('past');
-          d.style.transform = d.dataset.base.replace(/translate3d\(([^,]+),([^,]+),([^)]+)\)/, (_, x, y) => `translate3d(${x},calc(${y} - 12vh),-1400px)`);
-        } else { d.classList.toggle('near', i - idx <= 3); d.style.transform = d.dataset.base; }
-      });
-      return words;
-    },
-  };
-
   // ---------- Editorial: magazine spread with huge type and the album art ----------
   V.editorial = {
     font: 'fraunces',
@@ -240,46 +207,6 @@ const ExtraViews = (() => {
         ctx.beginPath(); ctx.arc(x, y, p[2] * 1.4, 0, 6.28); ctx.fill();
       }
       if (Math.floor(now / 120) !== this._k) { this._k = Math.floor(now / 120); this.onWord(); } // keep lines attached while drifting
-    },
-  };
-
-  // ---------- Waveform: a live sound line across the screen with the words riding it ----------
-  V.wave = {
-    font: 'space',
-    init() { $l().innerHTML = '<canvas class="wavec"></canvas><div class="wave-words"></div>'; this.c = $l().querySelector('.wavec'); this.ctx = this.c.getContext('2d'); this.y = new Float32Array(256); },
-    waveAt(fx) { const i = Math.min(255, Math.max(0, Math.floor(fx * 255))); return this.y[i]; },
-    line(idx) {
-      const box = $l().querySelector('.wave-words'); if (!box) return [];
-      box.innerHTML = '';
-      if (idx < 0 || isGap(idx)) return [];
-      const list = spans(idx); const n = list.length;
-      list.forEach((s, i) => { s.dataset.fx = (0.12 + (0.76 * (i + 0.5)) / n).toFixed(4); box.appendChild(s); });
-      A()?.animate(list, { x: [80, 0], delay: A().stagger(40), duration: 600, ease: 'outExpo' });
-      return list;
-    },
-    frame(now) {
-      const c = this.c; if (!c || !c.isConnected) return;
-      if (c.width !== innerWidth) { c.width = innerWidth; c.height = innerHeight; }
-      const W = c.width, H = c.height, mid = H * 0.55, t = now / 1000, beat = window.LW.beat || 0;
-      const td = window.LW.wave;
-      for (let i = 0; i < 256; i++) {
-        let v;
-        if (td) v = (td[Math.floor((i / 256) * td.length)] - 128) / 128;
-        else v = Math.sin(i * 0.09 + t * 3) * 0.35 + Math.sin(i * 0.23 - t * 1.7) * 0.2 * (0.6 + beat);
-        const env = Math.sin((i / 255) * Math.PI);
-        this.y[i] = this.y[i] * 0.6 + v * env * H * 0.18 * 0.4;
-      }
-      const ctx = this.ctx; ctx.clearRect(0, 0, W, H);
-      const cs = colors(); const g = ctx.createLinearGradient(0, 0, W, 0);
-      cs.forEach((col, i) => g.addColorStop(i / Math.max(1, cs.length - 1), rgb(col)));
-      ctx.strokeStyle = g; ctx.lineWidth = 3; ctx.shadowColor = rgb(cs[0], 0.8); ctx.shadowBlur = 18;
-      ctx.beginPath();
-      for (let i = 0; i < 256; i++) { const x = (i / 255) * W, y = mid + this.y[i]; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-      ctx.stroke();
-      $l().querySelectorAll('.wave-words .w').forEach((s) => {
-        const fx = +s.dataset.fx; s.style.left = fx * 100 + 'vw';
-        s.style.top = (mid + this.waveAt(fx)) / H * 100 + 'vh';
-      });
     },
   };
 
