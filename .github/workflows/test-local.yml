@@ -25,3 +25,35 @@ jobs:
           Start-Sleep -Seconds 6
           node scripts/test-local.js
           Stop-Process -Id $fp.Id -ErrorAction SilentlyContinue
+  mac-update:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - name: Throwaway self-signed certificate
+        run: |
+          cd "$RUNNER_TEMP"
+          printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=LyricWall Self-Signed\n[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > c.cnf
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 30 -config c.cnf
+          /usr/bin/openssl pkcs12 -export -inkey k.pem -in c.pem -name "LyricWall Self-Signed" -out c.p12 -passout pass:test
+          echo "MAC_CERT_P12=$(base64 -i c.p12 | tr -d '\n')" >> "$GITHUB_ENV"
+          echo "MAC_CERT_PASSWORD=test" >> "$GITHUB_ENV"
+      - name: Load certificate (same as release.yml)
+        run: |
+          KC="$RUNNER_TEMP/lyricwall.keychain-db"; KP="$(openssl rand -hex 12)"
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -p codesigning "$KC"
+          echo "LW_SIGN_IDENTITY=LyricWall Self-Signed" >> "$GITHUB_ENV"
+      - name: Build signed app (dir only)
+        run: npx electron-builder --mac dir --universal --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Updater test
+        run: node scripts/test-mac-update.js dist/mac-universal/LyricWall.app
