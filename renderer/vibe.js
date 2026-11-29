@@ -3,14 +3,14 @@
 // the artist's genres, how fast the lyrics come, and the words in the lyrics.
 const Vibe = (() => {
   const VIBES = {
-    hype:       { label: 'hype / party rap',   styles: ['kinetic', 'shockwave', 'tunnel', 'grid', 'stack'] },
-    rap:        { label: 'rap',                styles: ['kinetic', 'shockwave', 'spotlight', 'grid', 'split'] },
-    party:      { label: 'party / dance',      styles: ['tunnel', 'kinetic', 'shockwave', 'spotlight', 'fisheye'] },
-    electronic: { label: 'electronic',         styles: ['tunnel', 'spotlight', 'wave', 'ticker', 'neon'] },
-    chill:      { label: 'chill / R&B',        styles: ['ink', 'cloud', 'cinema', 'stars', 'neon'] },
-    pop:        { label: 'pop',                styles: ['chat', 'fisheye', 'kinetic', 'polaroid', 'focus'] },
-    rock:       { label: 'rock',               styles: ['stack', 'grid', 'shockwave', 'ticker', 'tunnel'] },
-    acoustic:   { label: 'acoustic / indie',   styles: ['polaroid', 'cinema', 'editorial', 'minimal', 'ink'] },
+    hype:       { label: 'hype / party rap',   styles: ['kinetic', 'shockwave', 'tunnel', 'cutout', 'vhs', 'comic'] },
+    rap:        { label: 'rap',                styles: ['kinetic', 'cutout', 'spotlight', 'poster', 'shockwave', 'grid'] },
+    party:      { label: 'party / dance',      styles: ['tunnel', 'kinetic', 'comic', 'titles', 'shockwave', 'spotlight'] },
+    electronic: { label: 'electronic',         styles: ['tunnel', 'spotlight', 'vhs', 'titles', 'neon', 'ticker'] },
+    chill:      { label: 'chill / R&B',        styles: ['ink', 'vhs', 'cinema', 'stars', 'titles', 'neon'] },
+    pop:        { label: 'pop',                styles: ['chat', 'comic', 'kinetic', 'poster', 'cutout', 'polaroid'] },
+    rock:       { label: 'rock',               styles: ['stack', 'vhs', 'poster', 'shockwave', 'cutout', 'tunnel'] },
+    acoustic:   { label: 'acoustic / indie',   styles: ['polaroid', 'editorial', 'titles', 'poster', 'cinema', 'ink'] },
   };
   // genre keywords → vibe points
   const GENRE_RULES = [

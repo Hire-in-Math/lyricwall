@@ -398,6 +398,7 @@ function renderLyrics(fresh) {
   const idx = state.idx < -1 ? -1 : state.idx;
   if (!state.lines.length) return;
   state.liveWords = [...v.line(idx), ...ArtLyric.line(idx)];
+  if (idx !== state.vfxIdx) { state.vfxIdx = idx; try { VFX.onLine(idx); } catch {} }
   updateWords(true);
 }
 function updateWords(force) {
@@ -908,7 +909,7 @@ const DEMO = (() => {
       if (!d || d.type !== 'lw-set' || typeof d.settings !== 'object') return;
       for (const [k, v] of Object.entries(d.settings)) {
         if (k === 'mode') setMode(v);
-        else if (/^(lights|lyrics|beat|bg)\.[a-zA-Z]+$/.test(k) && sget(k) !== v) sset(k, v);
+        else if (/^(lights|lyrics|beat|bg|vfx)\.[a-zA-Z]+$/.test(k) && sget(k) !== v) sset(k, v);
       }
     });
   }

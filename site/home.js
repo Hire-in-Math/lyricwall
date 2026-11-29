@@ -8,15 +8,16 @@
 
   // ---------- Lyric styles: click a button to show it on the monitor ----------
   const LOOKS = {
-    chat:      { mode: 'lyrics', 'lyrics.style': 'chat',      'lights.style': 'flow',     'lights.colors': 'rainbow',   d: 'Lyrics arrive as chat bubbles, with photo cards from real places.' },
-    focus:     { mode: 'lyrics', 'lyrics.style': 'focus',     'lights.style': 'chase',    'lights.colors': 'cyberpunk', d: 'Big karaoke lines that fill in word by word.' },
-    kinetic:   { mode: 'lyrics', 'lyrics.style': 'kinetic',   'lights.style': 'spectrum', 'lights.colors': 'album',     d: 'Words punch, slide and spin in like a music video.' },
-    neon:      { mode: 'lyrics', 'lyrics.style': 'neon',      'lights.style': 'breathe',  'lights.colors': 'vaporwave', d: 'A neon tube sign on a brick wall that lights up as each word is sung.' },
-    tunnel:    { mode: 'lyrics', 'lyrics.style': 'tunnel',    'lights.style': 'flow',     'lights.colors': 'cyberpunk', d: 'Lines fly out of the distance through glowing rings and rush past you.' },
-    spotlight: { mode: 'lyrics', 'lyrics.style': 'spotlight', 'lights.style': 'flow',     'lights.colors': 'album',     d: 'A dark wall of lyrics, lit by an orb of light that follows the singer.' },
-    ink:       { mode: 'lyrics', 'lyrics.style': 'ink',       'lights.style': 'breathe',  'lights.colors': 'sunset',    d: 'Crisp words that melt into colored smoke when the line ends.' },
-    cover:     { mode: 'cover',  'lyrics.style': 'chat',      'lights.style': 'spectrum', 'lights.colors': 'album',     d: 'Big album art over a background made from its colors, pulsing to the beat.' },
-    vinyl:     { mode: 'vinyl',  'lyrics.style': 'chat',      'lights.style': 'flow',     'lights.colors': 'vaporwave', d: 'A record that spins while the song plays and stops when you pause.' },
+    chat:      { mode: 'lyrics', 'lyrics.style': 'chat',      'vfx.mode': 'off',      'lights.style': 'flow',     'lights.colors': 'rainbow',   d: 'Lyrics arrive as chat bubbles, with photo cards from real places.' },
+    kinetic:   { mode: 'lyrics', 'lyrics.style': 'kinetic',   'vfx.mode': 'streaks',  'lights.style': 'spectrum', 'lights.colors': 'album',     d: 'Words punch, slide and spin in like a music video, with light streaks flying past.' },
+    cutout:    { mode: 'lyrics', 'lyrics.style': 'cutout',    'vfx.mode': 'off',      'lights.style': 'chase',    'lights.colors': 'sunset',    d: 'A ransom note: letters cut from magazines slap down as each word is sung.' },
+    comic:     { mode: 'lyrics', 'lyrics.style': 'comic',     'vfx.mode': 'confetti', 'lights.style': 'flow',     'lights.colors': 'album',     d: 'Panels cut from the album cover, speech bubbles, and POW! on the big words.' },
+    vhs:       { mode: 'lyrics', 'lyrics.style': 'vhs',       'vfx.mode': 'rain',     'lights.style': 'breathe',  'lights.colors': 'vaporwave', d: 'An old camcorder tape: scanlines, color bleed and glitches on the beat.' },
+    poster:    { mode: 'lyrics', 'lyrics.style': 'poster',    'vfx.mode': 'off',      'lights.style': 'static',   'lights.colors': 'album',     d: 'Every line becomes a bold gig poster, words sliding up into place.' },
+    spotlight: { mode: 'lyrics', 'lyrics.style': 'spotlight', 'vfx.mode': 'embers',   'lights.style': 'flow',     'lights.colors': 'album',     d: 'A dark wall of lyrics, lit by an orb of light that follows the singer.' },
+    tunnel:    { mode: 'lyrics', 'lyrics.style': 'tunnel',    'vfx.mode': 'streaks',  'lights.style': 'flow',     'lights.colors': 'cyberpunk', d: 'Lines fly out of the distance through glowing rings and rush past you.' },
+    cover:     { mode: 'cover',  'lyrics.style': 'chat',      'vfx.mode': 'embers',      'lights.style': 'spectrum', 'lights.colors': 'album',     d: 'Big album art over a background made from its colors, pulsing to the beat.' },
+    vinyl:     { mode: 'vinyl',  'lyrics.style': 'chat',      'vfx.mode': 'leaks',      'lights.style': 'flow',     'lights.colors': 'vaporwave', d: 'A record that spins while the song plays and stops when you pause.' },
   };
   let current = 'chat';
   function setLook(name) {

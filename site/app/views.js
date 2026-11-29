@@ -471,24 +471,35 @@ const ExtraViews = (() => {
       $l().innerHTML = '<div class="xray"><div class="xray-text"></div></div><div class="xray-orb"></div>';
       const box = $l().querySelector('.xray-text');
       this.spans = new Map();
-      // fill the screen with the song's lines; the first copy of each line is "live"
-      let filled = 0;
-      for (let rep = 0; rep < 4 && filled < 2600; rep++) {
-        state.lines.forEach((l, i) => {
-          if (isGap(i)) return;
-          const seg = mk('span', 'xl');
-          if (rep === 0) this.spans.set(i, appendWords(seg, spans(i))); else seg.textContent = l.text;
-          box.appendChild(seg); box.appendChild(document.createTextNode(' ✦ '));
-          filled += l.text.length;
-        });
+      // the whole song, live, then filler copies so the wall never runs out at the bottom
+      state.lines.forEach((l, i) => {
+        if (isGap(i)) return;
+        const seg = mk('span', 'xl'); seg.dataset.i = i;
+        this.spans.set(i, appendWords(seg, spans(i)));
+        box.appendChild(seg); box.appendChild(document.createTextNode(' ✦ '));
+      });
+      const live = state.lines.filter((l, i) => !isGap(i));
+      for (let extra = 0, k = 0; live.length && extra < 2600; k++) {
+        const t = live[k % live.length].text; const seg = mk('span', 'xl filler'); seg.textContent = t;
+        box.appendChild(seg); box.appendChild(document.createTextNode(' ✦ ')); extra += t.length + 3;
       }
+      this.shift = 0;
       this.p = { x: innerWidth / 2, y: innerHeight / 2, vx: 0, vy: 0 };
       this.last = performance.now();
     },
     line(idx) {
       $l().querySelectorAll('.xl.cur').forEach((e) => e.classList.remove('cur'));
       const list = this.spans?.get(idx) || [];
-      list[0]?.parentElement.classList.add('cur');
+      const seg = list[0]?.parentElement;
+      if (seg) {
+        seg.classList.add('cur');
+        // turn the page when the singing reaches the lower part of the screen (or after a seek back)
+        const box = $l().querySelector('.xray-text'), top = seg.offsetTop, h = innerHeight;
+        if (top - this.shift > h * 0.6 || top - this.shift < h * 0.05) {
+          this.shift = Math.max(0, top - h * 0.16);
+          box.style.transform = `translateY(${-this.shift}px)`;
+        }
+      }
       return list;
     },
     frame(now) {
@@ -504,6 +515,9 @@ const ExtraViews = (() => {
       const p = this.p, k = 0.0009 * dt, damp = Math.pow(0.9, dt / 16);
       p.vx = (p.vx + (tx - p.x) * k) * damp; p.vy = (p.vy + (ty - p.y) * k) * damp; p.x += p.vx * dt / 16; p.y += p.vy * dt / 16;
       const cs = colors(); const r0 = Math.min(innerWidth, innerHeight) * (0.2 + beat * 0.07);
+      // the text wall slides up a page at a time; the light is drawn in its coordinates
+      const txt = box.querySelector('.xray-text'), off = txt ? -new DOMMatrixReadOnly(getComputedStyle(txt).transform).m42 : 0;
+      txt?.style.setProperty('--x', p.x + 'px'); txt?.style.setProperty('--y', (p.y + off) + 'px');
       box.style.setProperty('--x', p.x + 'px'); box.style.setProperty('--y', p.y + 'px'); box.style.setProperty('--r', r0 + 'px');
       box.style.setProperty('--c1', rgb(cs[0])); box.style.setProperty('--c2', rgb(cs[1 % cs.length]));
       const orb = $l().querySelector('.xray-orb');

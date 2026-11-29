@@ -13,6 +13,7 @@ const COLOR_PRESETS = {
 
 const DEFAULTS = {
   source: '',
+  vfx: { mode: 'auto', amount: 0.7 },
   mode: 'lyrics',
   lights: {
     enabled: true, style: 'flow', colors: 'rainbow', custom: ['#ff0080', '#7a00ff', '#00d0ff'],
@@ -52,9 +53,10 @@ function sset(path, v) {
 const STYLE_GROUPS = [
   ['Automatic', [['auto', 'Auto-Vibe', 'Picks a style that fits each song from its genre and how the lyrics move.']]],
   ['Classic', [['chat', 'Messages', 'Chat bubbles with photo cards from real places.'], ['scroll', 'Scroll', 'A lyric sheet that scrolls; the current line stays sharp.'], ['focus', 'Karaoke', 'Big lines that fill in word by word.'], ['minimal', 'Minimal', 'One clean line at a time.']]],
-  ['Big type', [['kinetic', 'Kinetic', 'Words punch, slide and spin in like a lyric video.'], ['grid', 'Split-flap grid', 'Words flip onto giant tiles. The chorus lights them up.'], ['editorial', 'Editorial spread', 'A magazine page: huge serif type beside the album art.'], ['stack', 'Gravity stack', 'Lines drop and pile up, then shatter on the chorus.'], ['fisheye', 'Fisheye lens', 'The sung word swells under a lens, with its icon above it.']]],
-  ['Bass & motion', [['spotlight', 'Spotlight', 'A wall of hidden lyrics lit by a glowing orb that chases the singer.'], ['shockwave', 'Shockwave', 'Each line slams in and blasts the old words to the edges.'], ['tunnel', '3D tunnel', 'Lines fly out of the distance and rush past you.']]],
+  ['Big type', [['kinetic', 'Kinetic', 'Words punch, slide and spin in like a lyric video.'], ['poster', 'Poster', 'Every line becomes a bold gig poster, words sliding up into place.'], ['cutout', 'Cutout', 'A ransom note: letters cut from magazines slap down as they\'re sung.'], ['grid', 'Split-flap grid', 'Words flip onto giant tiles. The chorus lights them up.'], ['editorial', 'Editorial spread', 'A magazine page: huge serif type beside the album art.'], ['stack', 'Gravity stack', 'Lines drop and pile up, then shatter on the chorus.'], ['fisheye', 'Fisheye lens', 'The sung word swells under a lens, with its icon above it.']]],
+  ['Bass & motion', [['spotlight', 'Spotlight', 'A wall of hidden lyrics lit by a glowing orb that chases the singer.'], ['shockwave', 'Shockwave', 'Each line slams in and blasts the old words to the edges.'], ['tunnel', '3D tunnel', 'Lines fly out of the distance and rush past you.'], ['vhs', 'VHS tape', 'An old camcorder tape: scanlines, color bleed and glitches on the beat.']]],
   ['Ambient', [['ink', 'Liquid ink', 'Crisp words that melt into colored smoke when the line ends.'], ['cloud', 'Word cloud', 'Lyrics float at different depths; the sung line zooms forward.'], ['stars', 'Constellation', 'Lines drift like stars and connect when they\'re sung.'], ['cinema', 'Cinema subtitles', 'Letterbox bars and movie subtitles over ambient light.'], ['neon', 'Neon sign', 'A glowing neon tube sign that lights up word by word.'], ['wave', 'Waveform', 'Words ride a live sound wave across the screen.']]],
+  ['Cinematic', [['titles', 'Opening titles', 'Bold shapes in the album\'s colors sweep across, like a 60s movie intro.'], ['comic', 'Comic book', 'Panels cut from the album cover, speech bubbles, and POW! on the big words.']]],
   ['Playful', [['polaroid', 'Polaroids', 'Each line is a photo dropped on a table.'], ['ticker', 'LED ticker', 'A glowing dot-matrix sign scrolling across the screen.'], ['terminal', 'Terminal', 'Lyrics type themselves out like live code.'], ['split', 'Call & response', 'Main vocals on one side, ad-libs and echoes on the other.']]],
 ];
 const STYLE_LIST = STYLE_GROUPS.flatMap(([, list]) => list).filter((x) => x[0] !== 'auto');
@@ -68,6 +70,7 @@ function autoHint() {
 }
 const FONTS = [['auto', 'Matches the style'], ['system', 'System'], ['archivo', 'Archivo Wide'], ['unbounded', 'Unbounded'], ['space', 'Space Grotesk'], ['fraunces', 'Fraunces'], ['playfair', 'Playfair'], ['instrument', 'Instrument Serif'], ['bebas', 'Bebas Neue'], ['mono', 'JetBrains Mono'], ['neon', 'Tilt Neon'], ['caveat', 'Caveat (handwritten)'], ['doto', 'Doto (dot matrix)']];
 const LIGHT_FX = [['flow', 'Flow'], ['chase', 'Chase'], ['spectrum', 'Spectrum'], ['breathe', 'Breathe'], ['static', 'Static']];
+const VFX_MODES = [['auto', 'Auto (matches the song)'], ['streaks', 'Light streaks'], ['embers', 'Floating embers'], ['confetti', 'Confetti'], ['rain', 'Neon rain'], ['leaks', 'Film light leaks'], ['off', 'Off']];
 const BG_SRC = [['album', 'Album colors'], ['albumArt', 'Album art'], ['image', 'Your image'], ['folder', 'Photo slideshow'], ['black', 'Black']];
 const label = (list, v) => (list.find((x) => x[0] === v) || [, v])[1];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -111,6 +114,10 @@ const SCHEMA = [
     { key: 'bg.dim', label: 'Darken', type: 'range', min: 0, max: 0.9, step: 0.01, fmt: pct, when: () => S.bg.source !== 'black' },
     { key: 'bg.grain', label: 'Film grain', type: 'toggle' },
   ]},
+  { id: 'vfx', title: 'Screen effects', summary: () => S.vfx.mode === 'off' ? 'Off' : S.vfx.mode === 'auto' ? 'Auto: ' + label(VFX_MODES, window.VFX?.current() || 'embers') : label(VFX_MODES, S.vfx.mode), items: [
+    { key: 'vfx.mode', label: 'Effect', type: 'select', options: VFX_MODES, hint: () => 'Things that drift and fly across the screen in the album\'s colors. Stronger with Beat on.' },
+    { key: 'vfx.amount', label: 'Amount', type: 'range', min: 0.2, max: 1.5, step: 0.05, fmt: pct, when: () => S.vfx.mode !== 'off' },
+  ] },
   { id: 'beat', title: 'Beat', summary: () => (S.beat.enabled ? 'Listening' : 'Off'), items: [
     { key: 'beat.enabled', label: 'Listen to music', type: 'toggle', hint: () => 'Uses system audio to sync the visuals. Nothing is recorded.' },
     { key: 'beat.sensitivity', label: 'Sensitivity', type: 'range', min: 0, max: 1, step: 0.01, fmt: pct },
