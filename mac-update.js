@@ -62,7 +62,7 @@ async function requirement(app) {
 }
 async function verify(newApp, current = bundlePath()) {
   const mine = await requirement(current);
-  if (!/certificate leaf/.test(mine)) return true;   // unsigned or ad-hoc build: nothing to compare against
+  if (!/certificate (leaf|root)/.test(mine)) return true;   // unsigned or ad-hoc build: nothing to compare against
   const theirs = await requirement(newApp);
   if (theirs !== mine) throw new Error('The update isn’t signed by LyricWall');
   await run('codesign', ['--verify', '--deep', newApp]);
