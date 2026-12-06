@@ -34,6 +34,12 @@ function setupAudioCapture() {
 const isMac = process.platform === 'darwin';
 const SITE = 'https://lyricwall-app.netlify.app';
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+let comp = null;   // the second-screen window, when dual screen is on
+const compAlive = () => comp && !comp.isDestroyed();
+const sendComp = (ch, data) => { if (compAlive()) comp.webContents.send(ch, data); };
+const sendAll = (ch, data) => { send(ch, data); sendComp(ch, data); };
+// the window that made an IPC call (main or second screen)
+const winOf = (e) => BrowserWindow.fromWebContents(e.sender) || win;
 
 // ---------- Window ----------
 function savedBoundsFor() {
@@ -76,8 +82,79 @@ function createWindow() {
   win.on('resized', remember); win.on('moved', remember);
   win.on('enter-full-screen', () => send('fullscreen', true));
   win.on('leave-full-screen', () => send('fullscreen', false));
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; if (compAlive()) comp.destroy(); });
+  win.on('moved', () => pushDual()); win.on('enter-full-screen', () => pushDual());
 }
+
+// ---------- Dual screen ----------
+// A second window, fullscreen on another display, running the same app as a "companion".
+// Both windows read the same now-playing data, so they stay in sync; the main window
+// shares its beat with the companion. Each window is told which of its edges faces the other
+// screen, so lyrics can fly off one screen and land on the other.
+function otherDisplay(preferId) {
+  const all = screen.getAllDisplays();
+  if (all.length < 2 || !win) return null;
+  const mine = screen.getDisplayMatching(win.getBounds()).id;
+  return all.find((d) => d.id === preferId && d.id !== mine) || all.find((d) => d.id !== mine);
+}
+// which edge of display `from` faces display `to`
+function edgeToward(from, to) {
+  const a = from.bounds, b = to.bounds;
+  const dx = b.x + b.width / 2 - (a.x + a.width / 2), dy = b.y + b.height / 2 - (a.y + a.height / 2);
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'bottom' : 'top');
+}
+function dualInfo(forComp) {
+  const screens = screen.getAllDisplays().length;
+  if (!compAlive() || !win) return { on: false, role: forComp ? 'companion' : 'main', screens };
+  const a = screen.getDisplayMatching(win.getBounds()), b = screen.getDisplayMatching(comp.getBounds());
+  const side = a.id === b.id ? (forComp ? 'left' : 'right') : forComp ? edgeToward(b, a) : edgeToward(a, b);
+  const name = (d) => d.label || (d.internal ? 'Built-in display' : 'External display');
+  return { on: true, role: forComp ? 'companion' : 'main', side, screens, here: name(forComp ? b : a), there: name(forComp ? a : b) };
+}
+let dualPush = 0;
+function pushDual() {
+  clearTimeout(dualPush);
+  dualPush = setTimeout(() => { send('dual', dualInfo(false)); sendComp('dual', dualInfo(true)); buildMenu(); }, 60);
+}
+function openCompanion(displayId) {
+  const d = otherDisplay(displayId ?? store.dualDisplayId);
+  if (!d) return { ok: false, error: 'Connect a second screen first' };
+  if (compAlive()) comp.destroy();
+  comp = new BrowserWindow({
+    x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
+    backgroundColor: '#000000', show: false, frame: false, title: 'LyricWall – second screen', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  comp.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { role: 'companion' } });
+  comp.once('ready-to-show', () => { comp.showInactive(); comp.setFullScreen(true); win?.focus(); pushDual(); });
+  comp.webContents.on('did-finish-load', pushDual);
+  comp.on('moved', pushDual);
+  comp.on('closed', () => { comp = null; if (store.dual && !quitting) { store.dual = false; saveStore(); } pushDual(); });
+  store.dual = true; store.dualDisplayId = d.id; saveStore();
+  pushDual();
+  return { ok: true };
+}
+function closeCompanion() {
+  store.dual = false; saveStore();
+  if (compAlive()) comp.destroy();
+  comp = null; pushDual();
+  return { ok: true };
+}
+const toggleDual = () => (compAlive() ? closeCompanion() : openCompanion());
+// swap which screen shows what: each window moves to the other's display
+function swapScreens() {
+  if (!compAlive() || !win) return { ok: false };
+  const a = screen.getDisplayMatching(win.getBounds()), b = screen.getDisplayMatching(comp.getBounds());
+  if (a.id === b.id) return { ok: false };
+  const place = (w, d, then) => {
+    const go = () => { w.setBounds({ x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height }); setTimeout(() => { w.setFullScreen(true); then?.(); }, 250); };
+    if (w.isFullScreen()) { w.once('leave-full-screen', () => setTimeout(go, 250)); w.setFullScreen(false); } else go();
+  };
+  place(comp, a); place(win, b, () => { store.displayId = b.id; store.dualDisplayId = a.id; saveStore(); setTimeout(pushDual, 600); });
+  return { ok: true };
+}
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
 
 // ---------- Screens ----------
 function displayList() {
@@ -107,6 +184,9 @@ function watchDisplays() {
   const changed = () => {
     send('displays', displayList());
     if (win && !screen.getAllDisplays().some((d) => d.id === screen.getDisplayMatching(win.getBounds()).id)) win.center();
+    if (compAlive() && screen.getAllDisplays().length < 2) { comp.destroy(); comp = null; store.dual = true; saveStore(); send('dualLost', true); }
+    else if (!compAlive() && store.dual && screen.getAllDisplays().length > 1) setTimeout(() => openCompanion(), 800);   // screen plugged back in
+    pushDual();
     buildMenu();
   };
   screen.on('display-added', changed); screen.on('display-removed', changed); screen.on('display-metrics-changed', () => send('displays', displayList()));
@@ -136,6 +216,9 @@ function buildMenu() {
       { label: 'Vinyl', accelerator: 'CmdOrCtrl+3', click: toRenderer('mode:vinyl') },
       { type: 'separator' },
       { label: 'Next Lyric Style', accelerator: 'CmdOrCtrl+L', click: toRenderer('nextStyle') },
+      { type: 'separator' },
+      { label: 'Dual Screen', type: 'checkbox', accelerator: 'CmdOrCtrl+D', checked: !!compAlive(), enabled: !!compAlive() || displays.length > 1, click: () => toggleDual() },
+      { label: 'Swap Screens', enabled: !!compAlive(), click: () => swapScreens() },
       { type: 'separator' },
       { role: 'togglefullscreen' },
       { label: 'Always on Top', type: 'checkbox', checked: !!win?.isAlwaysOnTop(), click: (m) => { win.setAlwaysOnTop(m.checked, 'floating'); send('onTop', m.checked); } },
@@ -371,6 +454,7 @@ async function lyrics({ id, title, mainArtist, album, durationMs }) {
   } catch (e) { /* offline etc. */ }
   const out = { synced: result?.syncedLyrics || null, plain: result?.plainLyrics || null, instrumental: !!result?.instrumental };
   lyricCache.set(id, out);
+  if (!out.synced) setTimeout(() => { if (lyricCache.get(id) === out) lyricCache.delete(id); }, 5 * 60 * 1000);
   return out;
 }
 
@@ -467,11 +551,24 @@ ipcMain.handle('control', async (_e, action, arg) => { try { return musicSource(
 ipcMain.handle('loginItem', (_e, v) => { if (typeof v === 'boolean') app.setLoginItemSettings({ openAtLogin: v }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('login', async (_e, clientId) => { try { await login(clientId); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } });
 ipcMain.handle('logout', () => { store = { clientId: store.clientId, source: store.source, launchFullscreen: store.launchFullscreen }; saveStore(); return true; });
-ipcMain.handle('nowPlaying', async () => { try { return musicSource() === 'local' ? await Local.nowPlaying() : await nowPlaying(); } catch (e) { return { error: e.message }; } });
+let npShared = null;
+ipcMain.handle('nowPlaying', () => {
+  if (npShared && Date.now() - npShared.at < 700) return npShared.p;
+  const p = (async () => { try { return musicSource() === 'local' ? await Local.nowPlaying() : await nowPlaying(); } catch (e) { return { error: e.message }; } })();
+  npShared = { at: Date.now(), p };
+  return p;
+});
+ipcMain.handle('dualInfo', (e) => dualInfo(compAlive() && e.sender === comp.webContents));
+ipcMain.handle('dualSet', (_e, on) => (on ? openCompanion() : closeCompanion()));
+ipcMain.handle('dualSwap', () => swapScreens());
+// the main window shares its beat with the second screen (one audio capture, not two)
+ipcMain.on('beat', (_e, b) => sendComp('beat', b));
+// either window can tell the other something (a line jumping across)
+ipcMain.on('peer', (e, msg) => { if (compAlive() && e.sender === comp.webContents) send('peer', msg); else sendComp('peer', msg); });
 ipcMain.handle('lyrics', (_e, track) => lyrics(track));
 ipcMain.handle('fetchImage', (_e, url) => fetchImage(url));
-ipcMain.handle('toggleFullscreen', () => win.setFullScreen(!win.isFullScreen()));
-ipcMain.handle('toggleOnTop', () => { const v = !win.isAlwaysOnTop(); win.setAlwaysOnTop(v, 'floating'); return v; });
+ipcMain.handle('toggleFullscreen', (e) => { const w = winOf(e); w.setFullScreen(!w.isFullScreen()); });
+ipcMain.handle('toggleOnTop', (e) => { const w = winOf(e); const v = !w.isAlwaysOnTop(); w.setAlwaysOnTop(v, 'floating'); return v; });
 ipcMain.handle('quit', () => app.quit());
 ipcMain.handle('openPrivacy', () => shell.openExternal(isMac ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation' : 'ms-settings:privacy'));
 ipcMain.handle('clipboardText', () => clipboard.readText());
@@ -483,9 +580,9 @@ ipcMain.handle('pickFolder', () => pickFolder());
 ipcMain.handle('listImages', (_e, dir) => listImages(dir));
 ipcMain.handle('readImage', (_e, p, maxW) => readImage(p, maxW));
 ipcMain.handle('setOnTop', (_e, v) => { win.setAlwaysOnTop(!!v, 'floating'); return !!v; });
-ipcMain.handle('setFullscreen', (_e, v) => win.setFullScreen(!!v));
-ipcMain.handle('isFullscreen', () => win.isFullScreen());
-ipcMain.handle('minimize', () => win.minimize());
+ipcMain.handle('setFullscreen', (e, v) => winOf(e).setFullScreen(!!v));
+ipcMain.handle('isFullscreen', (e) => winOf(e).isFullScreen());
+ipcMain.handle('minimize', (e) => winOf(e).minimize());
 ipcMain.handle('displays', () => displayList());
 ipcMain.handle('moveToDisplay', (_e, id, fs) => { store.displayId = id; saveStore(); return moveToDisplay(id, fs !== false); });
 ipcMain.handle('getPref', (_e, k) => store[k]);
@@ -512,6 +609,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
   app.whenReady().then(() => {
     loadStore(); setupAudioCapture(); createWindow(); buildMenu(); watchDisplays(); initUpdates();
+    if (store.dual) win.once('ready-to-show', () => setTimeout(() => openCompanion(), 1200));
     app.setAboutPanelOptions?.({ applicationName: 'LyricWall', applicationVersion: app.getVersion(), website: SITE });
   });
   app.on('activate', () => { if (!win) createWindow(); });

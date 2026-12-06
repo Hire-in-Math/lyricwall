@@ -13,6 +13,7 @@ const COLOR_PRESETS = {
 
 const DEFAULTS = {
   source: '',
+  dual: { layout: 'hook', style: 'poster', jumps: true },
   vfx: { mode: 'auto', amount: 0.7 },
   mode: 'lyrics',
   lights: {
@@ -76,6 +77,14 @@ function autoHint() {
 const FONTS = [['auto', 'Matches the style'], ['system', 'System'], ['archivo', 'Archivo Wide'], ['unbounded', 'Unbounded'], ['space', 'Space Grotesk'], ['fraunces', 'Fraunces'], ['playfair', 'Playfair'], ['instrument', 'Instrument Serif'], ['bebas', 'Bebas Neue'], ['mono', 'JetBrains Mono'], ['neon', 'Tilt Neon'], ['caveat', 'Caveat (handwritten)'], ['doto', 'Doto (dot matrix)']];
 const LIGHT_FX = [['flow', 'Flow'], ['chase', 'Chase'], ['spectrum', 'Spectrum'], ['breathe', 'Breathe'], ['static', 'Static']];
 const VFX_MODES = [['auto', 'Auto (matches the song)'], ['streaks', 'Light streaks'], ['embers', 'Floating embers'], ['confetti', 'Confetti'], ['rain', 'Neon rain'], ['leaks', 'Film light leaks'], ['off', 'Off']];
+const DUAL_LAYOUTS = [['hook', 'Hook screen'], ['relay', 'Ping-pong'], ['cover', 'Album art'], ['style', 'Two styles'], ['mirror', 'Mirror']];
+const DUAL_HINTS = {
+  hook: 'Your lyric style stays here. The chorus lands on the other screen, which shows the album and a countdown to the next hook in between.',
+  relay: 'Lines take turns: each one flies off this screen and lands on the other, and the next line waits faintly where it will appear.',
+  cover: 'Lyrics here, the album art big on the other screen.',
+  style: 'A different lyric style on each screen. Pick the other screen’s below.',
+  mirror: 'The same thing on both screens.',
+};
 const BG_SRC = [['album', 'Album colors'], ['albumArt', 'Album art'], ['image', 'Your image'], ['folder', 'Photo slideshow'], ['black', 'Black']];
 const label = (list, v) => (list.find((x) => x[0] === v) || [, v])[1];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -128,6 +137,17 @@ const SCHEMA = [
     { key: 'beat.sensitivity', label: 'Sensitivity', type: 'range', min: 0, max: 1, step: 0.01, fmt: pct },
     { key: 'beat.pulseArt', label: 'Art bumps to the beat', type: 'toggle' },
   ]},
+  { id: 'dual', title: 'Dual screen', when: () => !!window.lw, summary: () => (window.Dual?.on ? label(DUAL_LAYOUTS, S.dual.layout) : 'Off'), items: [
+    { key: '_dualOn', label: 'Second screen', type: 'action', text: () => (Dual.on ? 'Turn off' : 'Turn on'),
+      run: async () => { const r = await window.lw.dualSet(!Dual.on); if (r && !r.ok) window.toast?.(r.error); },
+      hint: () => (Dual.on ? `Showing on ${Dual.me.there || 'your other screen'}. ${document.body.classList.contains('os-darwin') ? 'Cmd' : 'Ctrl'}+D turns it on and off.`
+        : Dual.me.screens < 2 ? 'Connect a second screen (a monitor or TV), then turn this on.' : `Puts LyricWall on your other screen too. ${document.body.classList.contains('os-darwin') ? 'Cmd' : 'Ctrl'}+D turns it on and off.`) },
+    { key: 'dual.layout', label: 'Layout', type: 'select', options: DUAL_LAYOUTS, hint: () => DUAL_HINTS[S.dual.layout] },
+    { key: 'dual.style', label: 'Other screen’s style', type: 'select', when: () => S.dual.layout === 'style',
+      groups: STYLE_GROUPS.map(([g, l]) => [g, l.filter(([k]) => k !== 'auto')]).filter(([, l]) => l.length) },
+    { key: 'dual.jumps', label: 'Light passes between screens', type: 'toggle', when: () => ['hook', 'relay'].includes(S.dual.layout) },
+    { key: '_dualSwap', label: 'Swap screens', type: 'action', text: 'Swap', when: () => Dual.on, run: () => window.lw.dualSwap() },
+  ] },
   { id: 'display', title: 'Display & window', summary: () => { const d = UI.displays.find((x) => x.current); return UI.displays.length > 1 && d ? d.name : S.window.onTop ? 'Always on top' : 'Window'; }, items: [
     { key: '_screen', label: 'Show on', type: 'display', when: () => !!window.lw },
     { key: 'window.launchFullscreen', label: 'Open in fullscreen', type: 'toggle', when: () => !!window.lw },
@@ -248,7 +268,7 @@ function renderItem(it) {
     else { const b = el('button', 'btn', 'Check now'); b.disabled = st === 'checking' || st === 'downloading'; b.onclick = () => { if (!window.lw) return; UI.update = { state: 'checking' }; renderSettings(); window.lw.checkUpdates(); }; box.appendChild(b); }
     row.appendChild(box);
   } else if (it.type === 'action') {
-    const b = el('button', 'btn', it.text); b.onclick = it.run; row.appendChild(b);
+    const b = el('button', 'btn', typeof it.text === 'function' ? it.text() : it.text); b.onclick = it.run; row.appendChild(b);
   }
   const hint = it.hint?.();
   if (hint) row.appendChild(el('div', 'set-hint', hint));
@@ -262,6 +282,7 @@ function renderSettings() {
   const focusKey = document.activeElement?.closest?.('#settingsBody .set-row')?.dataset.key;
   body.innerHTML = '';
   for (const sec of SCHEMA) {
+    if (sec.when && !sec.when()) continue;
     const open = UI.open === sec.id;
     const s = el('section', 'acc' + (open ? ' open' : ''));
     const head = el('button', 'acc-head');

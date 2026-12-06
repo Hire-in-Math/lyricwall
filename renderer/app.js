@@ -354,7 +354,12 @@ Views.chat.font = Views.scroll.font = Views.focus.font = Views.minimal.font = 's
 Object.assign(Views, ExtraViews);
 
 // The style actually on screen: Auto-Vibe's pick for this song, or the one the user chose
-function curStyle() { return S.lyrics.style === 'auto' ? (state.autoStyle || 'chat') : S.lyrics.style; }
+function curStyle() {
+  const d = Dual.style(); if (d) return d;   // dual screen can pick this screen's style
+  return S.lyrics.style === 'auto' ? (state.autoStyle || 'chat') : S.lyrics.style;
+}
+// the mode this window shows: dual screen, then a song with no lyrics, then the person's choice
+const effMode = () => Dual.mode() || state.tempMode || S.mode;
 window.curStyle = curStyle;
 window.lwState = state;
 
@@ -398,6 +403,7 @@ function renderLyrics(fresh) {
   const idx = state.idx < -1 ? -1 : state.idx;
   if (!state.lines.length) return;
   state.liveWords = [...v.line(idx), ...ArtLyric.line(idx)];
+  Dual.onLine(idx);
   if (idx !== state.vfxIdx) { state.vfxIdx = idx; try { VFX.onLine(idx); } catch {} }
   updateWords(true);
 }
@@ -451,7 +457,7 @@ function tick() {
       }
       updateWords();
     }
-    if (S.mode === 'lyrics') { const v = Views[curStyle()]; try { v?.frame?.(performance.now()); } catch (e) { console.warn(e); } }
+    if (effMode() === 'lyrics') { const v = Views[curStyle()]; try { v?.frame?.(performance.now()); } catch (e) { console.warn(e); } }
   }
   requestAnimationFrame(tick);
 }
@@ -459,7 +465,7 @@ function tick() {
 // ---------- track handling ----------
 async function onNewTrack(tr) {
   state.track = tr; state.lines = []; state.idx = -2;
-  if (state.tempMode) { state.tempMode = null; showModeClasses(S.mode); }   // back to the user's mode after a no-lyrics song
+  if (state.tempMode) { state.tempMode = null; showModeClasses(effMode()); }   // back to the user's mode after a no-lyrics song
   if (document.body.classList.contains('settings-open')) setTimeout(renderSettings, 1500);
   $('idle').classList.add('hidden');
   $('player').classList.remove('hidden');
@@ -493,7 +499,7 @@ async function onNewTrack(tr) {
     toast('No synced lyrics — approximate timing');
   } else {
     state.lines = [{ t: 0, text: lyr.instrumental ? '♪ instrumental ♪' : '♪' }];
-    if (S.lyrics.noLyrics === 'cover' && S.mode === 'lyrics') { state.tempMode = 'cover'; showModeClasses('cover'); toast(lyr.instrumental ? 'Instrumental: showing the cover' : 'No lyrics for this one: showing the cover'); }
+    if (S.lyrics.noLyrics === 'cover' && effMode() === 'lyrics') { state.tempMode = 'cover'; showModeClasses('cover'); toast(lyr.instrumental ? 'Instrumental: showing the cover' : 'No lyrics for this one: showing the cover'); }
     else if (!lyr.instrumental) toast('No lyrics found for this one');
   }
   await decideVibe(tr);
@@ -566,6 +572,7 @@ function showIdle(reason) {
   $('idleFix').hidden = reason !== 'permission';
   $('idleText').textContent = {
     noplayer: 'Open Apple Music or Spotify and play a song.',
+    setup: 'Finish setting up LyricWall on your main screen.',
     permission: 'LyricWall needs your OK to see what’s playing. In System Settings, open Privacy & Security, then Automation, and turn on Music and Spotify under LyricWall.',
     player: 'Couldn’t read your music app. Try closing and reopening it.',
     podcast: 'Podcasts don\'t have lyrics. Play a song to bring the wall back.',
@@ -596,9 +603,17 @@ function showModeClasses(m) {
 function setMode(m) {
   if (!MODES.includes(m)) m = 'lyrics';
   state.tempMode = null;
-  showModeClasses(m);
-  sset('mode', m);
+  if (Dual.role !== 'companion') sset('mode', m);   // the second screen never changes the saved mode
+  showModeClasses(effMode());
 }
+// dual screen turned on/off, or its layout changed
+window.lwDualChanged = () => {
+  showModeClasses(effMode());
+  applyLyricFont();
+  state.liveWords = []; state.idx = -2;
+  if (state.track) renderLyrics(true);
+  if (document.body.classList.contains('settings-open')) renderSettings();
+};
 function cycleMode() {
   const next = MODES[(MODES.indexOf(S.mode) + 1) % MODES.length];
   setMode(next); toast(next[0].toUpperCase() + next.slice(1) + ' mode');
@@ -674,8 +689,18 @@ async function setBeat(on, quiet) {
 }
 $('beatBtn').onclick = () => setBeat(!S.beat.enabled);
 
+let beatSentAt = 0;
 function beatFrame() {
   const now = performance.now();
+  if (Dual.role === 'companion') {
+    const r = Dual.me.beatIn, fresh = r && now - r.at < 600;
+    beat.value = fresh ? r.v : beat.value * 0.9;
+    window.LW.beat = beat.value; window.LW.spectrum = fresh && r.s ? r.s : null;
+    document.documentElement.style.setProperty('--beat', beat.value.toFixed(3));
+    document.documentElement.style.setProperty('--artBeat', S.beat.pulseArt ? beat.value.toFixed(3) : 0);
+    requestAnimationFrame(beatFrame);
+    return;
+  }
   const playing = !!state.track?.playing;
   let target = 0;
   if (S.beat.enabled && playing) {
@@ -698,10 +723,25 @@ function beatFrame() {
   beat.pulse *= 0.86;
   beat.value += (target - beat.value) * (target > beat.value ? 0.6 : 0.18);
   window.LW.beat = beat.value;
+  if (Dual.on && api && now - beatSentAt > 33) {
+    beatSentAt = now;
+    const sp = window.LW.spectrum, s = sp ? Array.from({ length: 64 }, (_, i) => sp[i * 2] || 0) : null;
+    api.sendBeat({ v: +beat.value.toFixed(3), s });
+  }
   document.documentElement.style.setProperty('--beat', beat.value.toFixed(3));
   document.documentElement.style.setProperty('--artBeat', S.beat.pulseArt ? beat.value.toFixed(3) : 0);
   requestAnimationFrame(beatFrame);
 }
+
+// ---------- the other window changed a setting ----------
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'lw-settings' || !e.newValue) return;
+  let n; try { n = deepMerge(DEFAULTS, JSON.parse(e.newValue)); } catch { return; }
+  for (const k in n) S[k] = n[k];
+  document.documentElement.style.setProperty('--lyricScale', S.lyrics.size);
+  updateLights(); applyBackground(); applyPlayerPrefs();
+  Dual.apply();
+});
 
 // ---------- settings changes ----------
 window.onSetting = (key, v) => {
@@ -713,6 +753,7 @@ window.onSetting = (key, v) => {
   if (key === 'lyrics.font') applyLyricFont();
   if (key === 'window.launchFullscreen') api?.setPref('launchFullscreen', v);
   if (key === 'player.pausedClock') updatePauseClock();
+  if (key.startsWith('dual.')) Dual.apply();
   if (key === 'source' && api) (async () => {
     await api.setPref('source', v);
     state.track = null;
@@ -747,6 +788,7 @@ function friendlyError(e = '') {
   return e || 'Something went wrong. Try again.';
 }
 function showSetup(err, view = 'spotify') {
+  if (Dual.role === 'companion') { showIdle('setup'); return; }   // setup happens on the main screen
   $('setup').classList.remove('hidden'); $('setup').dataset.view = view;
   if (err) $('setupErr').textContent = err;
 }
@@ -845,6 +887,7 @@ function showNowPill(tr) {
 
 // ---------- app menu, screens, updates ----------
 function showUpdateBanner(st) {
+  if (Dual.role === 'companion') return;
   const b = $('updBanner');
   if (st.state === 'ready' || st.state === 'available') {
     b.querySelector('.ub-text').textContent = st.state === 'ready' ? `LyricWall ${st.version} is ready` : `LyricWall ${st.version} is out`;
@@ -924,6 +967,15 @@ const DEMO = (() => {
   requestAnimationFrame(tick);
   wake();
   if (api) {
+    api.on('dual', (info) => Dual.set(info));
+    api.on('beat', (b) => { Dual.me.beatIn = { ...b, at: performance.now() }; });
+    api.on('dualLost', () => toast('Second screen disconnected. It comes back when you plug it in.'));
+    Dual.set(await api.dualInfo());
+  }
+  if (api && Dual.role === 'companion') {
+    document.body.classList.add('is-app', 'companion');
+    showModeClasses(effMode());
+  } else if (api) {
     if (S.window.onTop) api.setOnTop(true);
     api.setPref('launchFullscreen', !!S.window.launchFullscreen);
     document.body.classList.add('is-app', 'os-' + ((await api.appInfo()).platform || ''));

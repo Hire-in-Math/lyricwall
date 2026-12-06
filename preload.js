@@ -23,6 +23,11 @@ contextBridge.exposeInMainWorld('lw', {
   openExternal: inv('openExternal'),
   openPrivacy: inv('openPrivacy'),
   clipboardText: inv('clipboardText'),
+  dualInfo: inv('dualInfo'),
+  dualSet: inv('dualSet'),
+  dualSwap: inv('dualSwap'),
+  sendBeat: (b) => ipcRenderer.send('beat', b),
+  sendPeer: (msg) => ipcRenderer.send('peer', msg),
   quit: inv('quit'),
   isFullscreen: inv('isFullscreen'),
   minimize: inv('minimize'),
@@ -34,5 +39,5 @@ contextBridge.exposeInMainWorld('lw', {
   updateStatus: inv('updateStatus'),
   checkUpdates: inv('checkUpdates'),
   installUpdate: inv('installUpdate'),
-  on: (ch, fn) => { if (['menu', 'displays', 'update', 'fullscreen', 'onTop'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
+  on: (ch, fn) => { if (['menu', 'displays', 'update', 'fullscreen', 'onTop', 'dual', 'dualLost', 'beat', 'peer'].includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
 });
