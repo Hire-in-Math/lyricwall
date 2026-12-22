@@ -5,7 +5,7 @@ Apple Music and Spotify lyrics that glow on your screen. LyricWall turns whateve
 **Download and setup guide: https://lyricwall-app.netlify.app**
 
 - Auto-Vibe: picks a lyric style for each song from the artist's genres and how the lyrics move
-- 33 lyric styles (Camera ride, Color slam, Main stage, Shattered glass, Supernova, Poster, Cutout, Magazine cover, Letter board, Receipt, Comic book, VHS tape, Opening titles, Spotlight, Shockwave, Liquid ink, 3D tunnel, Messages, Scroll, Karaoke, Minimal, Kinetic, Split-flap grid, Editorial, Gravity stack, Fisheye, Constellation, Cinema, Neon, Polaroids, LED ticker, Terminal, Call & response) in 12 fonts
+- 34 lyric styles (Santa's sleigh, Camera ride, Color slam, Main stage, Shattered glass, Supernova, Poster, Cutout, Magazine cover, Letter board, Receipt, Comic book, VHS tape, Opening titles, Spotlight, Shockwave, Liquid ink, 3D tunnel, Messages, Scroll, Karaoke, Minimal, Kinetic, Split-flap grid, Editorial, Gravity stack, Fisheye, Constellation, Cinema, Neon, Polaroids, LED ticker, Terminal, Call & response) in 12 fonts
 - Screen effects: light streaks, embers, confetti, neon rain or film light leaks, in the album's colors
 - Words sung louder are emphasized; words like fire or moon pop matching icons
 - Dual screen (Cmd/Ctrl+D): a second window on your other monitor. Layouts: Hook screen (the chorus lands on the second screen, with the album and a countdown in between), Ping-pong (lines fly from screen to screen), Album art, Two styles, Mirror

@@ -9,6 +9,7 @@
   // ---------- Lyric styles: click a button to show it on the monitor ----------
   const LOOKS = {
     chat:      { mode: 'lyrics', 'lyrics.style': 'chat',      'vfx.mode': 'off',      'lights.style': 'flow',     'lights.colors': 'rainbow',   d: 'Lyrics arrive as chat bubbles, with photo cards from real places.' },
+    santa:     { mode: 'lyrics', 'lyrics.style': 'santa',     'vfx.mode': 'off',      'lights.style': 'breathe',  'lights.colors': 'album',     d: 'Santa flies over a snowy village and throws down a present for every word.' },
     ride:      { mode: 'lyrics', 'lyrics.style': 'ride',      'vfx.mode': 'off',      'lights.style': 'flow',     'lights.colors': 'album',     d: 'A camera flies along a trail of giant words, swinging round corners as they\'re sung.' },
     slam:      { mode: 'lyrics', 'lyrics.style': 'slam',      'vfx.mode': 'off',      'lights.style': 'static',   'lights.colors': 'album',     d: 'Every phrase takes over the whole screen in flat color, each with a different move.' },
     concert:   { mode: 'lyrics', 'lyrics.style': 'concert',   'vfx.mode': 'off',      'lights.style': 'spectrum', 'lights.colors': 'cyberpunk', d: 'Words on a giant LED wall, light beams, a jumping crowd, and flames on the chorus.' },

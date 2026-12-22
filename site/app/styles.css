@@ -946,3 +946,16 @@ html.mini-win, html.mini-win body { background: transparent; }
 .recap.empty #recapCard, .recap.empty .recap-btns { display: none; }
 .recap.empty .recap-empty { display: block; }
 .recap .btn:focus-visible, .recap button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* ---- Santa ---- */
+.sn { position: absolute; inset: 0; overflow: hidden; background: #0b1230; }
+.sn > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sn-text { position: absolute; left: 0; right: 0; top: 32vh; height: 45vh; display: grid; grid-template: 100% / 100%; place-items: center; }
+.sn-line { grid-area: 1 / 1; width: max-content; text-align: center; white-space: nowrap; font-weight: 900; line-height: 1.12; color: #fff3df; visibility: hidden; }
+.sn-line.live, .sn-line.gone { visibility: visible; }
+.sn-line .w { position: relative; display: inline-block; transition: none; -webkit-text-stroke: .05em #6d0c18; paint-order: stroke fill; text-shadow: 0 .05em 0 #6d0c18, 0 .1em .22em rgba(3,6,24,.6); }
+.sn-line .w:not(.on) { opacity: 0; }
+.sn-line .w.emph.on { scale: none; font-weight: inherit; color: #ffd35c; text-shadow: 0 .05em 0 #6d0c18, 0 .1em .22em rgba(3,6,24,.6); }
+.sn-line.big .w:nth-of-type(odd) { color: #ff5a57; -webkit-text-stroke-color: #fff3df; }
+.sn-cap { position: absolute; pointer-events: none; }
+.sn-base { display: inline-block; width: 0; height: 0; }

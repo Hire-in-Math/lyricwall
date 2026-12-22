@@ -23,6 +23,7 @@ const VFX = (() => {
   const current = () => {
     const m = S.vfx?.mode || 'off';
     if (m !== 'auto') return m;
+    if (document.body.dataset.lyrics === 'santa') return 'off';   // it brings its own snow
     return AUTO[window.lwState?.vibe?.vibe] || 'embers';
   };
   const amount = () => S.vfx?.amount ?? 0.7;

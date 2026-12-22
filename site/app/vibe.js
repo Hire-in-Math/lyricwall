@@ -10,6 +10,7 @@ const Vibe = (() => {
     chill:      { label: 'chill / R&B',        styles: ['nova', 'ink', 'vhs', 'cinema', 'stars', 'letterboard', 'magazine'] },
     pop:        { label: 'pop',                styles: ['chat', 'comic', 'magazine', 'poster', 'cutout', 'letterboard', 'receipt'] },
     rock:       { label: 'rock',               styles: ['shatter', 'concert', 'stack', 'vhs', 'poster', 'cutout', 'magazine'] },
+    christmas:  { label: 'Christmas song',     styles: ['santa'] },
     acoustic:   { label: 'acoustic / indie',   styles: ['polaroid', 'editorial', 'letterboard', 'receipt', 'titles', 'poster'] },
   };
   // genre keywords → vibe points
@@ -26,6 +27,8 @@ const Vibe = (() => {
   ];
   const PARTY_WORDS = /\b(party|club|turn(t| up)|shots?|drunk|lit|dance|dancin|bounce|twerk|weekend|crowd|rage|mosh|pop out|slime)\b/g;
   const SOFT_WORDS = /\b(love|heart|baby|feel|feelings|miss|alone|slow|hold|kiss|tears?|cry|soft|dream|rain|night)\b/g;
+
+  const XMAS = /\b(christmas|xmas|santa|jingle|sleigh|reindeer|rudolph|mistletoe|navidad|noel|kris kringle)\b/g;
 
   function classify({ genres = [], lines = [], explicit = false, title = '' }) {
     const score = Object.fromEntries(Object.keys(VIBES).map((k) => [k, 0]));
@@ -50,6 +53,10 @@ const Vibe = (() => {
     }
     if (explicit) { score.rap += 0.5; score.hype += 0.3; }
     if (/remix|edit|bootleg|vip/i.test(title)) score.electronic += 1;
+
+    // a Christmas title settles it; otherwise the lyrics have to mention it more than in passing
+    const xmas = (title.toLowerCase().match(XMAS) || []).length * 3 + (real.map((l) => l.text.toLowerCase()).join(' ').match(XMAS) || []).length;
+    if (xmas >= 3) { score.christmas += 20; reasons.push('Christmas words'); }
 
     const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
     const vibe = best[1] > 0 ? best[0] : 'pop';
