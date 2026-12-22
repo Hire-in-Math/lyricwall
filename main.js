@@ -1,6 +1,7 @@
 // LyricWall — main process: window, Spotify auth (PKCE), now-playing + lyrics fetching.
 const Local = require('./sources');
 const MacUpdate = require('./mac-update');
+const { History, hookOf } = require('./history');
 const { app, BrowserWindow, ipcMain, shell, session, desktopCapturer, dialog, nativeImage, Menu, screen, clipboard } = require('electron');
 const http = require('http');
 const crypto = require('crypto');
@@ -82,7 +83,7 @@ function createWindow() {
   win.on('resized', remember); win.on('moved', remember);
   win.on('enter-full-screen', () => send('fullscreen', true));
   win.on('leave-full-screen', () => send('fullscreen', false));
-  win.on('closed', () => { win = null; if (compAlive()) comp.destroy(); });
+  win.on('closed', () => { win = null; if (compAlive()) comp.destroy(); if (miniAlive()) mini.destroy(); });
   win.on('moved', () => pushDual()); win.on('enter-full-screen', () => pushDual());
 }
 
@@ -153,6 +154,67 @@ function swapScreens() {
   place(comp, a); place(win, b, () => { store.displayId = b.id; store.dualDisplayId = a.id; saveStore(); setTimeout(pushDual, 600); });
   return { ok: true };
 }
+// ---------- Mini mode ----------
+// A thin lyric bar that floats above other windows. The main window hides while it's open;
+// dual screen pauses and comes back afterwards.
+let mini = null, miniBack = null;
+const miniAlive = () => mini && !mini.isDestroyed();
+const MINI_H = { small: 48, medium: 60, large: 76 }, MINI_W = { small: 680, medium: 860, large: 1080 };
+const MINI_GAP = 10;
+function miniBounds(d, opt = store.mini || {}) {
+  const a = d.workArea, h = MINI_H[opt.size] || MINI_H.medium, w = Math.min(a.width - 2 * MINI_GAP, MINI_W[opt.size] || MINI_W.medium);
+  const y = opt.place === 'bottom' ? a.y + a.height - h - MINI_GAP : a.y + MINI_GAP;
+  return { x: Math.round(a.x + (a.width - w) / 2), y, width: Math.round(w), height: h };
+}
+// where it was dragged to last time, if that spot is still on a screen
+function miniStart() {
+  const p = store.mini?.pos, all = screen.getAllDisplays();
+  const d = (p && all.find((x) => p.x >= x.bounds.x - 40 && p.x < x.bounds.x + x.bounds.width - 80 && p.y >= x.bounds.y && p.y < x.bounds.y + x.bounds.height - 20)) || null;
+  if (d) return { ...miniBounds(d), x: p.x, y: p.y };
+  return miniBounds(win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay());
+}
+function openMini() {
+  if (miniAlive() || !win) return { ok: false };
+  miniBack = { full: win.isFullScreen(), dual: !!compAlive() };
+  if (compAlive()) { comp.destroy(); comp = null; store.dual = true; saveStore(); }
+  mini = new BrowserWindow({
+    ...miniStart(), frame: false, transparent: true, hasShadow: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: false, show: false, title: 'LyricWall mini',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  mini.setAlwaysOnTop(true, 'floating');
+  if (isMac) mini.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true });
+  mini.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { role: 'mini' } });
+  mini.once('ready-to-show', () => {
+    if (!miniAlive()) return;
+    mini.showInactive();
+    // a fullscreen window has to leave fullscreen before it can hide
+    if (win?.isFullScreen()) { win.once('leave-full-screen', () => setTimeout(() => miniAlive() && win?.hide(), 200)); win.setFullScreen(false); } else win?.hide();
+  });
+  const keep = () => { if (miniAlive()) { const b = mini.getBounds(); store.mini = { ...store.mini, pos: { x: b.x, y: b.y } }; saveStore(); } };
+  let keepT; mini.on('move', () => { clearTimeout(keepT); keepT = setTimeout(keep, 250); });
+  mini.on('closed', () => { mini = null; if (!quitting) backFromMini(); });
+  buildMenu();
+  return { ok: true };
+}
+function backFromMini() {
+  const b = miniBack; miniBack = null; buildMenu();
+  if (!win) return;
+  win.show(); win.focus();
+  if (b?.full) win.setFullScreen(true);
+  if (b?.dual) setTimeout(() => openCompanion(), b.full ? 1200 : 300);
+  send('miniClosed', true);
+}
+function closeMini() { if (miniAlive()) mini.destroy(); return { ok: true }; }
+const toggleMini = () => (miniAlive() ? closeMini() : openMini());
+// size or top/bottom changed in Settings: snap the bar back into place there
+function setMini(opt) {
+  store.mini = { ...store.mini, size: MINI_H[opt.size] ? opt.size : 'medium', place: opt.place === 'bottom' ? 'bottom' : 'top' };
+  if (opt.snap) delete store.mini.pos;
+  saveStore();
+  if (miniAlive()) mini.setBounds(miniBounds(screen.getDisplayMatching(mini.getBounds())));
+}
+
 let quitting = false;
 app.on('before-quit', () => { quitting = true; });
 
@@ -185,7 +247,7 @@ function watchDisplays() {
     send('displays', displayList());
     if (win && !screen.getAllDisplays().some((d) => d.id === screen.getDisplayMatching(win.getBounds()).id)) win.center();
     if (compAlive() && screen.getAllDisplays().length < 2) { comp.destroy(); comp = null; store.dual = true; saveStore(); send('dualLost', true); }
-    else if (!compAlive() && store.dual && screen.getAllDisplays().length > 1) setTimeout(() => openCompanion(), 800);   // screen plugged back in
+    else if (!miniAlive() && !compAlive() && store.dual && screen.getAllDisplays().length > 1) setTimeout(() => openCompanion(), 800);   // screen plugged back in
     pushDual();
     buildMenu();
   };
@@ -216,6 +278,9 @@ function buildMenu() {
       { label: 'Vinyl', accelerator: 'CmdOrCtrl+3', click: toRenderer('mode:vinyl') },
       { type: 'separator' },
       { label: 'Next Lyric Style', accelerator: 'CmdOrCtrl+L', click: toRenderer('nextStyle') },
+      { type: 'separator' },
+      { label: 'Mini Mode', type: 'checkbox', accelerator: 'CmdOrCtrl+Shift+M', checked: !!miniAlive(), click: () => toggleMini() },
+      { label: 'Weekly Recap', accelerator: 'CmdOrCtrl+R', click: () => { closeMini(); send('menu', 'recap'); } },
       { type: 'separator' },
       { label: 'Dual Screen', type: 'checkbox', accelerator: 'CmdOrCtrl+D', checked: !!compAlive(), enabled: !!compAlive() || displays.length > 1, click: () => toggleDual() },
       { label: 'Swap Screens', enabled: !!compAlive(), click: () => swapScreens() },
@@ -291,7 +356,7 @@ async function tokenRequest(params) {
   if (!res.ok) {
     // the saved login no longer works (revoked, or the Spotify app changed): ask the user to reconnect
     if (params.grant_type === 'refresh_token' && /invalid_grant|invalid_client/.test(json.error || '')) {
-      store = { clientId: store.clientId, scopes: store.scopes, source: store.source, launchFullscreen: store.launchFullscreen }; saveStore();
+      store = { clientId: store.clientId, scopes: store.scopes, source: store.source, launchFullscreen: store.launchFullscreen, history: store.history, mini: store.mini }; saveStore();
       const e = new Error('auth'); e.auth = true; throw e;
     }
     throw new Error(json.error_description || json.error || 'Token request failed');
@@ -406,6 +471,7 @@ async function nowPlaying() {
     artistId: t.artists[0]?.id || '',
     explicit: !!t.explicit,
     album: t.album?.name || '',
+    trackNo: t.track_number || 0, trackCount: t.album?.total_tracks || 0,
     art: t.album?.images?.[0]?.url || '',
     durationMs: t.duration_ms,
     progressMs: j.progress_ms,
@@ -525,6 +591,10 @@ async function pickImage() {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'] }] });
   return r.canceled ? '' : r.filePaths[0];
 }
+async function pickImages() {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'] }] });
+  return r.canceled ? [] : r.filePaths;
+}
 async function pickFolder() {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
   return r.canceled ? '' : r.filePaths[0];
@@ -545,17 +615,30 @@ function readImage(p, maxW = 2000) {
   } catch { return ''; }
 }
 
+// ---------- Listening history (weekly recap) ----------
+let hist = null;
+function initHistory() {
+  hist = new History(path.join(app.getPath('userData'), 'history'), {
+    thumb: async (url) => {
+      const buf = url.startsWith('data:') ? Buffer.from(url.split(',')[1] || '', 'base64') : Buffer.from(await (await fetch(url)).arrayBuffer());
+      const img = nativeImage.createFromBuffer(buf); return img.isEmpty() ? null : img.resize({ width: 640, quality: 'good' }).toJPEG(84);
+    },
+    hook: async (tr) => { const l = await lyrics(tr); return hookOf(l.synced, l.plain); },
+  });
+}
+
 // ---------- IPC ----------
 ipcMain.handle('status', () => ({ source: musicSource(), localSupported: Local.supported, loggedIn: !!store.refreshToken, needsReauth: !!store.refreshToken && store.scopes !== SCOPES, clientId: store.clientId || '' }));
 ipcMain.handle('control', async (_e, action, arg) => { try { return musicSource() === 'local' ? await Local.control(action, arg) : await control(action, arg); } catch (e) { return { ok: false, error: e.message }; } });
 ipcMain.handle('loginItem', (_e, v) => { if (typeof v === 'boolean') app.setLoginItemSettings({ openAtLogin: v }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('login', async (_e, clientId) => { try { await login(clientId); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } });
-ipcMain.handle('logout', () => { store = { clientId: store.clientId, source: store.source, launchFullscreen: store.launchFullscreen }; saveStore(); return true; });
+ipcMain.handle('logout', () => { store = { clientId: store.clientId, source: store.source, launchFullscreen: store.launchFullscreen, history: store.history, mini: store.mini }; saveStore(); return true; });
 let npShared = null;
 ipcMain.handle('nowPlaying', () => {
   if (npShared && Date.now() - npShared.at < 700) return npShared.p;
   const p = (async () => { try { return musicSource() === 'local' ? await Local.nowPlaying() : await nowPlaying(); } catch (e) { return { error: e.message }; } })();
   npShared = { at: Date.now(), p };
+  p.then((tr) => { if (hist && store.history !== false) hist.tick(tr); }).catch(() => {});
   return p;
 });
 ipcMain.handle('dualInfo', (e) => dualInfo(compAlive() && e.sender === comp.webContents));
@@ -565,6 +648,22 @@ ipcMain.handle('dualSwap', () => swapScreens());
 ipcMain.on('beat', (_e, b) => sendComp('beat', b));
 // either window can tell the other something (a line jumping across)
 ipcMain.on('peer', (e, msg) => { if (compAlive() && e.sender === comp.webContents) send('peer', msg); else sendComp('peer', msg); });
+// answer first, then close: the call usually comes from the bar that's about to go away
+ipcMain.handle('miniSet', (_e, on) => { if (on) return openMini(); setTimeout(closeMini, 30); return { ok: true }; });
+ipcMain.handle('miniPrefs', (_e, opt) => { setMini(opt || {}); return true; });
+ipcMain.handle('albumPlace', async (_e, tr) => (tr?.trackNo && tr?.trackCount ? { no: tr.trackNo, count: tr.trackCount } : (await Local.albumPlace(tr)) || (tr?.trackNo ? { no: tr.trackNo, count: 0 } : null)));
+// weekly recap
+ipcMain.handle('recap', (_e, back) => hist.week(Math.max(0, Math.min(9, back | 0))));
+ipcMain.handle('saveLine', (_e, text, tr) => hist.saveLine(text, tr));
+ipcMain.handle('historyClear', () => { hist.clear(); return true; });
+const pngOf = (url) => (typeof url === 'string' && url.startsWith('data:image/png;base64,') ? nativeImage.createFromDataURL(url) : null);
+ipcMain.handle('saveImage', async (_e, url, name) => {
+  const img = pngOf(url); if (!img || img.isEmpty()) return { ok: false };
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('pictures'), String(name || 'LyricWall recap').replace(/[^\w .-]/g, '') + '.png'), filters: [{ name: 'PNG image', extensions: ['png'] }] });
+  if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+  try { fs.writeFileSync(r.filePath, img.toPNG()); shell.showItemInFolder(r.filePath); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('copyImage', (_e, url) => { const img = pngOf(url); if (!img || img.isEmpty()) return false; clipboard.writeImage(img); return true; });
 ipcMain.handle('lyrics', (_e, track) => lyrics(track));
 ipcMain.handle('fetchImage', (_e, url) => fetchImage(url));
 ipcMain.handle('toggleFullscreen', (e) => { const w = winOf(e); w.setFullScreen(!w.isFullScreen()); });
@@ -577,6 +676,7 @@ ipcMain.handle('artistGenres', (_e, id) => artistGenres(id));
 ipcMain.handle('placePhoto', (_e, q) => placePhoto(q));
 ipcMain.handle('pickImage', () => pickImage());
 ipcMain.handle('pickFolder', () => pickFolder());
+ipcMain.handle('pickImages', () => pickImages());
 ipcMain.handle('listImages', (_e, dir) => listImages(dir));
 ipcMain.handle('readImage', (_e, p, maxW) => readImage(p, maxW));
 ipcMain.handle('setOnTop', (_e, v) => { win.setAlwaysOnTop(!!v, 'floating'); return !!v; });
@@ -588,7 +688,7 @@ ipcMain.handle('moveToDisplay', (_e, id, fs) => { store.displayId = id; saveStor
 ipcMain.handle('getPref', (_e, k) => store[k]);
 ipcMain.handle('setPref', (_e, k, v) => {
   if (k === 'source' && !['local', 'spotify'].includes(v)) return false;
-  if (['launchFullscreen', 'source'].includes(k)) { store[k] = v; saveStore(); }
+  if (['launchFullscreen', 'source', 'history'].includes(k)) { store[k] = v; saveStore(); }
   if (k === 'source' && v !== 'local') Local.stop();
   return true;
 });
@@ -606,13 +706,13 @@ ipcMain.handle('installUpdate', () => {
 // One copy at a time: opening it again just focuses the existing window
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+  app.on('second-instance', () => { closeMini(); if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
   app.whenReady().then(() => {
-    loadStore(); setupAudioCapture(); createWindow(); buildMenu(); watchDisplays(); initUpdates();
+    loadStore(); initHistory(); setupAudioCapture(); createWindow(); buildMenu(); watchDisplays(); initUpdates();
     if (store.dual) win.once('ready-to-show', () => setTimeout(() => openCompanion(), 1200));
     app.setAboutPanelOptions?.({ applicationName: 'LyricWall', applicationVersion: app.getVersion(), website: SITE });
   });
-  app.on('activate', () => { if (!win) createWindow(); });
-  app.on('will-quit', () => Local.stop());
+  app.on('activate', () => { if (!win) createWindow(); else if (miniAlive() && !win.isVisible()) closeMini(); });
+  app.on('will-quit', () => { Local.stop(); if (hist?.dirty) hist.save(); });
   app.on('window-all-closed', () => app.quit());
 }

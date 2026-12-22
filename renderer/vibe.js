@@ -3,13 +3,13 @@
 // the artist's genres, how fast the lyrics come, and the words in the lyrics.
 const Vibe = (() => {
   const VIBES = {
-    hype:       { label: 'hype / party rap',   styles: ['kinetic', 'shockwave', 'tunnel', 'cutout', 'vhs', 'comic'] },
-    rap:        { label: 'rap',                styles: ['kinetic', 'cutout', 'magazine', 'poster', 'spotlight', 'labels'] },
-    party:      { label: 'party / dance',      styles: ['tunnel', 'kinetic', 'comic', 'titles', 'shockwave', 'spotlight'] },
-    electronic: { label: 'electronic',         styles: ['tunnel', 'spotlight', 'vhs', 'titles', 'neon', 'ticker'] },
-    chill:      { label: 'chill / R&B',        styles: ['ink', 'vhs', 'cinema', 'stars', 'letterboard', 'magazine'] },
+    hype:       { label: 'hype / party rap',   styles: ['slam', 'ride', 'concert', 'shatter', 'kinetic', 'shockwave', 'fisheye', 'cutout'] },
+    rap:        { label: 'rap',                styles: ['ride', 'kinetic', 'shatter', 'cutout', 'magazine', 'poster', 'fisheye'] },
+    party:      { label: 'party / dance',      styles: ['concert', 'slam', 'tunnel', 'ride', 'kinetic', 'titles', 'comic'] },
+    electronic: { label: 'electronic',         styles: ['nova', 'concert', 'tunnel', 'spotlight', 'vhs', 'titles', 'neon'] },
+    chill:      { label: 'chill / R&B',        styles: ['nova', 'ink', 'vhs', 'cinema', 'stars', 'letterboard', 'magazine'] },
     pop:        { label: 'pop',                styles: ['chat', 'comic', 'magazine', 'poster', 'cutout', 'letterboard', 'receipt'] },
-    rock:       { label: 'rock',               styles: ['stack', 'vhs', 'poster', 'labels', 'cutout', 'magazine'] },
+    rock:       { label: 'rock',               styles: ['shatter', 'concert', 'stack', 'vhs', 'poster', 'cutout', 'magazine'] },
     acoustic:   { label: 'acoustic / indie',   styles: ['polaroid', 'editorial', 'letterboard', 'receipt', 'titles', 'poster'] },
   };
   // genre keywords → vibe points

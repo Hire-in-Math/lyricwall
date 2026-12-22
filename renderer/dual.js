@@ -9,7 +9,8 @@
 //   mirror – the same on both
 // Each window knows which of its edges faces the other screen, so things fly the right way.
 const Dual = (() => {
-  const role = new URLSearchParams(location.search).get('role') === 'companion' ? 'companion' : 'main';
+  const q = new URLSearchParams(location.search).get('role');
+  const role = q === 'companion' || q === 'mini' ? q : 'main';   // 'mini' is the floating lyric bar (mini.js)
   const me = {
     role, on: false, side: role === 'companion' ? 'left' : 'right', here: '', there: '', screens: 1, beatIn: null,
   };
@@ -44,6 +45,7 @@ const Dual = (() => {
 
   // what this window should show instead of the person's own choice (null = their choice)
   function style() {
+    if (role === 'mini') return 'mini';
     if (!me.on) return null;
     const L = layout();
     if (L === 'relay') return 'duo';
@@ -53,6 +55,7 @@ const Dual = (() => {
     return null;
   }
   function mode() {
+    if (role === 'mini') return 'lyrics';
     if (role === 'companion') return me.on && layout() === 'cover' ? 'cover' : 'lyrics';
     if (me.on && layout() === 'relay') return 'lyrics';
     return null;
@@ -100,7 +103,7 @@ const Dual = (() => {
 
   return { role, me, DIR, layout, chorus, isChorus, isGap, owner, style, mode, flare, onLine, apply, set, get on() { return me.on; } };
 })();
-if (Dual.role === 'companion') document.documentElement.classList.add('companion');
+if (Dual.role !== 'main') document.documentElement.classList.add(Dual.role === 'mini' ? 'mini-win' : Dual.role);
 
 // =====================================================================
 // Ping-pong (relay): used on both screens
@@ -127,9 +130,9 @@ if (Dual.role === 'companion') document.documentElement.classList.add('companion
 
   V.duo = {
     font: 'archivo',
-    init() { $l().innerHTML = '<div class="duo"></div>'; this.prevOwner = null; },
+    init() { $l().innerHTML = '<div class="pp"></div>'; this.prevOwner = null; },
     line(idx) {
-      const host = $l().querySelector('.duo'); if (!host) return [];
+      const host = $l().querySelector('.pp'); if (!host) return [];
       const mine = Dual.role, own = Dual.on ? Dual.owner(idx) : mine;
       const [vx, vy] = Dual.DIR[Dual.me.side] || [1, 0];
       const passing = Dual.on && own !== mine && this.prevOwner === mine;

@@ -29,7 +29,7 @@ const state = {
 // ---------- utils ----------
 function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return Math.abs(h); }
 function fmt(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1600); }
+function toast(text, ms = 1600) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
 window.toast = toast;
 const loadImg = (src) => new Promise((res) => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 
@@ -153,7 +153,7 @@ function resolveLightColors(src = S.lights.colors) {
 }
 window.currentDynamicColors = (src) => resolveLightColors(src);
 function updateLights() {
-  const c = resolveLightColors();
+  const c = (Drop.colorsOn() && state.track?.album && state.albumVivid) || resolveLightColors();
   if (c && c.length) Lights.setColors(c);
   else Lights.setColors(COLOR_PRESETS.rainbow);
   document.documentElement.style.setProperty('--rgb', `conic-gradient(from var(--angle), ${[...(c || COLOR_PRESETS.rainbow), (c || COLOR_PRESETS.rainbow)[0]].join(',')})`);
@@ -184,6 +184,7 @@ async function setImageBg(src) {
 }
 async function applyBackground() {
   clearInterval(slideTimer); slideTimer = null;
+  if (Dual.role === 'mini') return;   // see-through: no background
   const src = S.bg.source;
   document.documentElement.style.setProperty('--bgBlur', (S.bg.blur * 60).toFixed(0) + 'px');
   document.documentElement.style.setProperty('--bgDim', S.bg.dim);
@@ -262,7 +263,7 @@ Views.chat = {
         el.innerHTML = `
           <div class="card">
             <div class="photo"><span class="stamp">${STAMPS[(h >> 5) % STAMPS.length]}</span></div>
-            <div class="body"><div class="line"></div><div class="loc">📍 ${place}</div></div>
+            <div class="body"><div class="line"></div>${S.lyrics.cardPhotos === 'places' ? `<div class="loc">📍 ${place}</div>` : ''}</div>
           </div>`;
         const ph = el.querySelector('.photo');
         if (state.albumBg) ph.style.background = gradientFrom(state.albumBg);
@@ -393,6 +394,7 @@ const ArtLyric = {
 function renderLyrics(fresh) {
   const v = Views[curStyle()] || Views.chat;
   document.body.dataset.lyrics = curStyle();
+  if (fresh) document.body.dataset.paper = '';   // set by styles that put light paper behind the player
   if (fresh) {
     $('lyrics').innerHTML = ''; $('lyrics').className = 'lyrics lyr-' + curStyle();
     applyLyricFont();
@@ -428,10 +430,14 @@ async function cardPhoto(query, h) {
   const mode = S.lyrics.cardPhotos;
   try {
     if (mode === 'places') return api ? await api.placePhoto(query) : DEMO.photo(h);
+    if (mode === 'files' && api && S.lyrics.cardFiles.length) {
+      // in the order they were picked, so every chosen photo gets its turn
+      const list = S.lyrics.cardFiles; for (let i = 0; i < list.length; i++) { const src = await api.readImage(list[(state.photoTurn = (state.photoTurn ?? -1) + 1) % list.length], 1600); if (src) return src; }
+    }
     if (mode === 'folder' && api) {
       if (!state.cardFolderList.length && S.lyrics.cardFolder) state.cardFolderList = await api.listImages(S.lyrics.cardFolder);
       const list = state.cardFolderList;
-      return list.length ? await api.readImage(list[h % list.length], 900) : state.track?.artData;
+      return list.length ? await api.readImage(list[h % list.length], 1600) : state.track?.artData;
     }
   } catch {}
   return state.track?.artData || '';
@@ -444,6 +450,7 @@ function tick() {
     const pos = currentPosition();
     $('barFill').style.width = (100 * pos / tr.durationMs).toFixed(2) + '%';
     $('tCur').textContent = fmt(pos);
+    Drop.tick(pos / tr.durationMs);
     if (state.lines.length) {
       const p = lyricPos();
       let idx = -1;
@@ -467,6 +474,7 @@ async function onNewTrack(tr) {
   state.track = tr; state.lines = []; state.idx = -2;
   if (state.tempMode) { state.tempMode = null; showModeClasses(effMode()); }   // back to the user's mode after a no-lyrics song
   if (document.body.classList.contains('settings-open')) setTimeout(renderSettings, 1500);
+  Drop.stop(); $('albumCount').hidden = true;
   $('idle').classList.add('hidden');
   $('player').classList.remove('hidden');
   $('title').textContent = tr.title; $('artist').textContent = tr.artist;
@@ -506,6 +514,7 @@ async function onNewTrack(tr) {
   if (state.track !== tr) return;
   state.liveWords = [];
   renderLyrics(true);
+  Drop.onTrack(tr);
 }
 
 // Auto-Vibe: choose a style for this song from its artist's genres + the lyrics
@@ -549,6 +558,7 @@ async function poll() {
 // After a song has been paused for a bit, show the clock. The song stays loaded so it comes straight back.
 const PAUSE_CLOCK_MS = 15000;
 function updatePauseClock() {
+  if (Dual.role === 'mini') return;
   const tr = state.track;
   if (!tr || tr.playing) state.pausedSince = 0; else state.pausedSince ||= Date.now();
   const on = !!(tr && !tr.playing && S.player.pausedClock !== false && Date.now() - state.pausedSince > PAUSE_CLOCK_MS);
@@ -579,6 +589,7 @@ function showIdle(reason) {
     ad: 'Ad break. The lyrics are back after it.',
   }[reason] || (local ? 'Play something in Apple Music or Spotify' : 'Play something on Spotify');
   updateClock();
+  if (Dual.role === 'mini') ExtraViews.mini.message($('idleText').textContent);
 }
 function updateClock() {
   const d = new Date();
@@ -603,7 +614,7 @@ function showModeClasses(m) {
 function setMode(m) {
   if (!MODES.includes(m)) m = 'lyrics';
   state.tempMode = null;
-  if (Dual.role !== 'companion') sset('mode', m);   // the second screen never changes the saved mode
+  if (Dual.role === 'main') sset('mode', m);   // the second screen and the mini bar never changes the saved mode
   showModeClasses(effMode());
 }
 // dual screen turned on/off, or its layout changed
@@ -745,10 +756,15 @@ window.addEventListener('storage', (e) => {
 
 // ---------- settings changes ----------
 window.onSetting = (key, v) => {
+  // choosing light colors yourself beats the album's
+  if (key === 'lights.colors' && Drop.colorsOn()) sset('drop.colors', false);
+  if (key.startsWith('drop.')) { updateLights(); Drop.counter(); }
+  if (key === 'mini.size' || key === 'mini.place') api?.miniPrefs({ size: S.mini.size, place: S.mini.place, snap: true });
+  if (key === 'recap.on') api?.setPref('history', !!v);
   if (key.startsWith('lights.')) updateLights();
   if (key.startsWith('bg.')) applyBackground();
   if (key === 'beat.enabled') setBeat(v);
-  if (key === 'lyrics.style' || key === 'lyrics.wordByWord' || key === 'lyrics.cardPhotos') { state.liveWords = []; renderLyrics(true); }
+  if (key === 'lyrics.style' || key === 'lyrics.wordByWord' || key === 'lyrics.cardPhotos' || key === 'lyrics.cardFiles') { state.liveWords = []; renderLyrics(true); }
   if (key === 'lyrics.cardFolder') state.cardFolderList = [];
   if (key === 'lyrics.font') applyLyricFont();
   if (key === 'window.launchFullscreen') api?.setPref('launchFullscreen', v);
@@ -788,7 +804,7 @@ function friendlyError(e = '') {
   return e || 'Something went wrong. Try again.';
 }
 function showSetup(err, view = 'spotify') {
-  if (Dual.role === 'companion') { showIdle('setup'); return; }   // setup happens on the main screen
+  if (Dual.role !== 'main') { showIdle('setup'); return; }   // setup happens on the main screen
   $('setup').classList.remove('hidden'); $('setup').dataset.view = view;
   if (err) $('setupErr').textContent = err;
 }
@@ -829,6 +845,11 @@ window.addEventListener('keydown', async (e) => {
   if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;      // let the focused button handle it
   if (e.metaKey || e.ctrlKey || e.altKey) return;                           // leave menu shortcuts alone
   const k = e.key.toLowerCase();
+  if (Dual.role === 'mini' && ![' ', 'arrowleft', 'arrowright', '[', ']', 'h', 'n', 'escape'].includes(k)) return;
+  if (Recap.isOpen()) { if (k === 'escape' || k === 'r') Recap.close(); return; }
+  if (k === 'n' || (k === 'escape' && Dual.role === 'mini')) { toggleMini(); return; }
+  if (k === 'r') { Recap.open(); return; }
+  if (k === 'h') { Recap.saveLine(); return; }
   if (k === '?' || (k === '/' && e.shiftKey)) { toggleHelp(); return; }
   if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); control('volume', (state.device?.volume ?? 50) + (k === 'arrowup' ? 10 : -10)); return; }
   if (k === 'escape') {
@@ -857,6 +878,10 @@ window.addEventListener('keydown', async (e) => {
   if (k === 'escape' && $('help').classList.contains('show')) toggleHelp(false);
   if (document.body.classList.contains('settings-open')) renderSettings();
 });
+
+// the thin floating bar; the main process swaps the windows
+function toggleMini() { if (api) api.miniSet(Dual.role !== 'mini'); else toast('Mini mode works in the app'); }
+$('miniBtn').onclick = toggleMini;
 
 function toggleHelp(show) {
   const h = $('help'); const v = show ?? !h.classList.contains('show');
@@ -887,7 +912,7 @@ function showNowPill(tr) {
 
 // ---------- app menu, screens, updates ----------
 function showUpdateBanner(st) {
-  if (Dual.role === 'companion') return;
+  if (Dual.role !== 'main') return;
   const b = $('updBanner');
   if (st.state === 'ready' || st.state === 'available') {
     b.querySelector('.ub-text').textContent = st.state === 'ready' ? `LyricWall ${st.version} is ready` : `LyricWall ${st.version} is out`;
@@ -899,6 +924,7 @@ if (api) {
   api.on('menu', (a) => {
     if (a === 'settings') openSettings(true);
     else if (a === 'nextStyle') nextStyle(1);
+    else if (a === 'recap') Recap.open();
     else if (a.startsWith('mode:')) setMode(a.slice(5));
   });
   api.on('displays', (d) => { UI.displays = d; if (document.body.classList.contains('settings-open')) renderSettings(); });
@@ -929,9 +955,12 @@ const DEMO = (() => {
   return {
     photo,
     genres: ['indie pop'],
+    recap: (back) => { const now = new Date(), s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) - back * 7).getTime();
+      const top = [['Neon Postcards', 'Demo Artist', 23], ['Long Way Home', 'Demo Artist', 17], ['Summer on the River (Night Version)', 'The Window Lights', 12], ['Coffee Cold', 'Paper Avenue', 9], ['Glow', 'Demo Artist', 7]].map(([title, artist, plays], i) => ({ title, artist, plays, art: i ? photo(i * 7919) : art }));
+      return { start: s, end: s + 6 * 864e5, back, minutes: 642, plays: 96, songCount: 41, topArtist: 'Demo Artist', top, hasOlder: back < 2, lines: [{ text: 'Every song a postcard from a friend', title: 'Neon Postcards', artist: 'Demo Artist', saved: true }, { text: 'Turn it up, the monitor is glowing', title: 'Neon Postcards', artist: 'Demo Artist' }] }; },
     lyrics: { synced: lines.map(([s, t]) => `[00:${String(s).padStart(2, '0')}.00]${t}`).join('\n') },
     nowPlaying: () => ({
-      id: 'demo', title: 'Neon Postcards', artist: 'Demo Artist', mainArtist: 'Demo Artist', album: 'Demo', art,
+      id: 'demo', title: 'Neon Postcards', artist: 'Demo Artist', mainArtist: 'Demo Artist', album: 'City Lights', art, trackNo: 3, trackCount: 12,
       durationMs: 52000,
       progressMs: state.track && !state.track.playing ? state.track.progressMs : (Date.now() - start + (+new URLSearchParams(location.search).get('t') || 0) * 1000) % 52000,
       playing: state.track ? state.track.playing : true, fetchedAt: Date.now(),
@@ -972,12 +1001,15 @@ const DEMO = (() => {
     api.on('dualLost', () => toast('Second screen disconnected. It comes back when you plug it in.'));
     Dual.set(await api.dualInfo());
   }
-  if (api && Dual.role === 'companion') {
-    document.body.classList.add('is-app', 'companion');
+  if (api && Dual.role !== 'main') {
+    document.body.classList.add('is-app', Dual.role === 'mini' ? 'mini-win' : 'companion');
     showModeClasses(effMode());
   } else if (api) {
     if (S.window.onTop) api.setOnTop(true);
     api.setPref('launchFullscreen', !!S.window.launchFullscreen);
+    api.setPref('history', S.recap.on !== false);
+    api.miniPrefs({ size: S.mini.size, place: S.mini.place });
+    api.on('miniClosed', () => { state.idx = -2; if (document.body.classList.contains('settings-open')) renderSettings(); });
     document.body.classList.add('is-app', 'os-' + ((await api.appInfo()).platform || ''));
     const s = await api.status();
     $('clientId').value = s.clientId;
@@ -994,4 +1026,5 @@ const DEMO = (() => {
   }
   await poll();
   setInterval(poll, 1500);
+  if (Dual.role === 'main' && !EMBED) Recap.monday();
 })();

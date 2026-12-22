@@ -5,10 +5,13 @@ Apple Music and Spotify lyrics that glow on your screen. LyricWall turns whateve
 **Download and setup guide: https://lyricwall-app.netlify.app**
 
 - Auto-Vibe: picks a lyric style for each song from the artist's genres and how the lyrics move
-- 29 lyric styles (Poster, Cutout, Magazine cover, Letter board, Receipt, Label maker, Comic book, VHS tape, Opening titles, Spotlight, Shockwave, Liquid ink, 3D tunnel, Messages, Scroll, Karaoke, Minimal, Kinetic, Split-flap grid, Editorial, Gravity stack, Fisheye, Constellation, Cinema, Neon, Polaroids, LED ticker, Terminal, Call & response) in 12 fonts
+- 33 lyric styles (Camera ride, Color slam, Main stage, Shattered glass, Supernova, Poster, Cutout, Magazine cover, Letter board, Receipt, Comic book, VHS tape, Opening titles, Spotlight, Shockwave, Liquid ink, 3D tunnel, Messages, Scroll, Karaoke, Minimal, Kinetic, Split-flap grid, Editorial, Gravity stack, Fisheye, Constellation, Cinema, Neon, Polaroids, LED ticker, Terminal, Call & response) in 12 fonts
 - Screen effects: light streaks, embers, confetti, neon rain or film light leaks, in the album's colors
 - Words sung louder are emphasized; words like fire or moon pop matching icons
 - Dual screen (Cmd/Ctrl+D): a second window on your other monitor. Layouts: Hook screen (the chorus lands on the second screen, with the album and a countdown in between), Ping-pong (lines fly from screen to screen), Album art, Two styles, Mirror
+- Mini mode (N): a thin lyric bar that floats on top of your other windows
+- Album drop: a new album gets an opening in its own colors, matching lights, and a track counter
+- Weekly recap (R): your most-played songs and a favorite line (save one with H) on a card to post. History stays on your computer
 - Choose which screen it shows on; auto-updates
 - Cover and Vinyl views with play, pause and skip
 - RGB edge lights with five effects, album-matched or custom colors
@@ -35,7 +38,7 @@ If Electron fails to install, run `npm install-scripts approve electron`, delete
 After changing anything in `renderer/`, run `npm run sync-site` so the live demo on the website matches.
 
 ## Project layout
-- `main.js`, `preload.js`, `renderer/`: the Electron app (`renderer/dual.js`: dual screen)
+- `main.js`, `preload.js`, `renderer/`: the Electron app (`renderer/dual.js`: dual screen, `mini.js`: mini mode, `drop.js`: album drop, `recap.js` and `history.js`: weekly recap, `views-live.js`: big-screen styles)
 - `site/`: the landing page and setup guide (deployed by Netlify)
 - `.github/workflows/release.yml`: builds the installers
 - `build/icon.png`: app icon

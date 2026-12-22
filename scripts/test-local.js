@@ -15,6 +15,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('pause', JSON.stringify(await L.control('pause')));
   await wait(1500);
   console.log('after pause', JSON.stringify(await L.nowPlaying()).slice(0, 300));
+  for (const t of [{ title: 'No Idea', artist: 'Don Toliver', album: 'Heaven Or Hell' }, { title: 'Blinding Lights', artist: 'The Weeknd', album: 'After Hours' }, { title: 'HUMBLE.', artist: 'Kendrick Lamar', album: 'DAMN.' }])
+    console.log('albumPlace', t.title, JSON.stringify(await L.albumPlace(t)));
   console.log('helper error:', L._test.lastError());
   L.stop(); process.exit(0);
 })();

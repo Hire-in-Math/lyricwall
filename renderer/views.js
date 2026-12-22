@@ -314,37 +314,62 @@ const ExtraViews = (() => {
     },
   };
 
-  // ---------- Fisheye: the sung word is magnified like a lens, with its icon ----------
+  // ---------- Fisheye: words fall from the top of a big round lens, swell to fill it, then sink out of the bottom ----------
+  // Where a row sits in the lens. -1: waiting at the top, 0: in the middle, 1+: sinking away.
+  const LENS = { '-1': { y: '-37vh', scale: 0.2, rotateX: 58, opacity: 0.38 }, 0: { y: '0vh', scale: 1, rotateX: 0, opacity: 1 }, 1: { y: '30vh', scale: 0.32, rotateX: -48, opacity: 0.5 }, 2: { y: '44vh', scale: 0.13, rotateX: -68, opacity: 0.2 } };
   V.fisheye = {
-    font: 'system',
-    init() { $l().innerHTML = '<div class="fish"><div class="fish-icon"></div><div class="fish-row"></div></div>'; },
+    font: 'archivo',
+    init() { $l().innerHTML = '<div class="fish"><div class="fish-glass"></div></div>'; this.rows = []; this.act = null; },
     line(idx) {
-      const row = $l().querySelector('.fish-row'); if (!row) return [];
-      row.innerHTML = ''; $l().querySelector('.fish-icon').textContent = '';
-      if (idx < 0 || isGap(idx)) { row.innerHTML = gapHTML; row.style.transform = ''; return []; }
-      const list = spans(idx); list.forEach((s) => row.appendChild(s));
-      row.classList.add('no-icons');
-      this.focus(list[0], true);
+      const host = $l().querySelector('.fish'); if (!host) return [];
+      this.rows.filter((r) => r.k < 0).forEach((r) => r.el.remove());
+      this.rows = this.rows.filter((r) => r.k >= 0);
+      if (idx < 0 || isGap(idx)) { this.sink(); return []; }
+      const list = spans(idx), rows = []; let cur = [], n = 0;
+      for (const s of list) { const len = s.textContent.length; if (cur.length && n + len > 11) { rows.push(cur); cur = []; n = 0; } cur.push(s); n += len + 1; }
+      if (cur.length) rows.push(cur);
+      const cs = colors();
+      rows.forEach((words, ri) => {
+        const el = mk('div', 'fish-row'), total = words.reduce((m, s) => m + s.textContent.length + 1, -1); let c = 0;
+        words.forEach((s) => {
+          const word = s.textContent; s.textContent = '';
+          // letters are biggest in the middle of the row and shrink toward the rim, like glass bending them
+          [...word].forEach((ch) => { const u = total > 1 ? (c / (total - 1)) * 2 - 1 : 0; const l = mk('i', 'fl'); l.textContent = ch; l.style.fontSize = (0.6 + 0.6 * Math.sqrt(Math.max(0, 1 - u * u * 0.93))).toFixed(3) + 'em'; l.dataset.u = u.toFixed(2); s.appendChild(l); c++; });
+          c++; el.appendChild(s);
+        });
+        el.style.setProperty('--fc', rgb(cs[(idx + ri) % cs.length]));
+        host.appendChild(el);
+        el.style.fontSize = '100px'; const k = Math.min(innerWidth * 0.86 / el.offsetWidth, innerHeight * 0.44 / el.offsetHeight); el.style.fontSize = (100 * k * Math.min(1.12, S.lyrics.size || 1)).toFixed(1) + 'px';
+        el.style.opacity = 0;
+        const row = { el, k: -9 }; words.forEach((s) => { s.row = row; }); this.rows.push(row);
+      });
+      this.queue(this.rows.find((r) => r.k === -9));
       return list;
     },
-    focus(span, quiet) {
-      const row = $l().querySelector('.fish-row'); if (!row || !span) return;
-      const ws = [...row.querySelectorAll('.w')]; const ai = ws.indexOf(span);
-      ws.forEach((w, i) => {
-        const d = i - ai, g = Math.exp(-(d * d) / 2.2);
-        w.style.fontSize = `calc(${1 + 2.3 * g} * var(--fishBase))`;
-        w.style.transform = `perspective(900px) rotateY(${Math.max(-40, Math.min(40, d * 10))}deg) translateY(${Math.min(70, d * d * 2.5)}px)`;
-        w.style.filter = `blur(${Math.min(4, Math.abs(d) * 0.7)}px)`;
-        w.style.opacity = quiet && i > 0 ? 0.25 : Math.max(0.18, g + (w.classList.contains('on') ? 0.25 : 0));
+    move(r, k, ms = 620, ease = 'outExpo') { r.k = k; A()?.animate(r.el, { ...LENS[k], duration: ms, ease }); },
+    // show the next row small at the top, so you see what's about to drop
+    queue(r) { if (!r) return; r.k = -1; r.el.classList.add('wait'); A()?.animate(r.el, { ...LENS[-1], y: ['-62vh', LENS[-1].y], duration: 420, ease: 'outExpo' }); },
+    sink() {
+      this.rows.filter((r) => r.k >= 0).forEach((r) => {
+        if (r.k >= 2) { r.gone = true; A()?.animate(r.el, { y: '62vh', opacity: 0, duration: 360, ease: 'inQuad' }); setTimeout(() => r.el.remove(), 400); }
+        else this.move(r, r.k + 1);
       });
-      // centre the active word using its layout position (not affected by transforms)
-      row.style.transform = `translateX(${innerWidth / 2 - (span.offsetLeft + span.offsetWidth / 2)}px)`;
-      if (!quiet) {
-        const ic = FX.iconFor(span.textContent); const el = $l().querySelector('.fish-icon');
-        if (ic && el) { el.textContent = ic; A()?.animate(el, { scale: [0.2, 1], opacity: [0, 1], rotate: [-20, 0], duration: 600, ease: 'outBack(2)' }); }
-      }
+      this.rows = this.rows.filter((r) => !r.gone); this.act = null;
     },
-    onWord(s) { this.focus(s); },
+    onWord(s) {
+      const r = s.row; if (!r || !A()) return;
+      if (r !== this.act) {
+        this.sink(); this.act = r; r.k = 0; r.el.classList.remove('wait');
+        // drop in from the top, swell past full size, settle
+        A().animate(r.el, { ...LENS[0], scale: [{ to: 1.14, duration: 230, ease: 'outQuad' }, { to: 1, duration: 420, ease: 'outElastic(1, .55)' }], duration: 300, ease: 'outExpo' });
+        this.queue(this.rows.find((q) => q.k === -9));
+      }
+      const ls = s.querySelectorAll('.fl');
+      A().animate(ls, { y: ['-75vh', '0vh'], scaleY: [2.1, 1], duration: 330, delay: A().stagger(16), ease: 'outExpo' });
+      A().animate(ls, { scale: [{ to: 1.42, duration: 110, ease: 'outQuad' }, { to: 1, duration: 480, ease: 'outElastic(1, .45)' }], delay: A().stagger(16, { start: 170 }) });
+      const gl = $l().querySelector('.fish-glass'); if (gl) A().animate(gl, { scale: [1.05, 1], duration: 420, ease: 'outExpo' });
+    },
+    frame() { if (this.act) this.act.el.style.scale = (1 + (window.LW.beat || 0) * 0.05).toFixed(4); },
   };
 
   // ---------- Polaroids: every line is a photo dropped on a table ----------
@@ -361,7 +386,7 @@ const ExtraViews = (() => {
       const [place, q] = PLACES[h % PLACES.length];
       cardPhoto(q, h).then((src) => { if (src) { ph.style.backgroundImage = `url("${src}")`; ph.classList.add('loaded'); } });
       const cap = mk('figcaption'); const list = appendWords(cap, spans(idx));
-      const where = mk('small'); where.textContent = place;
+      const where = mk('small'); where.textContent = S.lyrics.cardPhotos === 'places' ? place : '';
       card.append(ph, cap, where); tb.appendChild(card);
       [...tb.children].forEach((c, i, arr) => { c.classList.toggle('old', i < arr.length - 1); if (i < arr.length - 7) c.remove(); });
       A()?.animate(card, { scale: [1.5, 1], opacity: [0, 1], rotate: [rot - 25, rot], y: [-120, 0], duration: 800, ease: 'outBack(1.2)' });

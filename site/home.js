@@ -9,9 +9,14 @@
   // ---------- Lyric styles: click a button to show it on the monitor ----------
   const LOOKS = {
     chat:      { mode: 'lyrics', 'lyrics.style': 'chat',      'vfx.mode': 'off',      'lights.style': 'flow',     'lights.colors': 'rainbow',   d: 'Lyrics arrive as chat bubbles, with photo cards from real places.' },
+    ride:      { mode: 'lyrics', 'lyrics.style': 'ride',      'vfx.mode': 'off',      'lights.style': 'flow',     'lights.colors': 'album',     d: 'A camera flies along a trail of giant words, swinging round corners as they\'re sung.' },
+    slam:      { mode: 'lyrics', 'lyrics.style': 'slam',      'vfx.mode': 'off',      'lights.style': 'static',   'lights.colors': 'album',     d: 'Every phrase takes over the whole screen in flat color, each with a different move.' },
+    concert:   { mode: 'lyrics', 'lyrics.style': 'concert',   'vfx.mode': 'off',      'lights.style': 'spectrum', 'lights.colors': 'cyberpunk', d: 'Words on a giant LED wall, light beams, a jumping crowd, and flames on the chorus.' },
+    shatter:   { mode: 'lyrics', 'lyrics.style': 'shatter',   'vfx.mode': 'off',      'lights.style': 'flow',     'lights.colors': 'album',     d: 'Every word cracks the glass, and the next line smashes straight through it.' },
+    nova:      { mode: 'lyrics', 'lyrics.style': 'nova',      'vfx.mode': 'off',      'lights.style': 'breathe',  'lights.colors': 'vaporwave', d: 'Thousands of glowing particles rush together into each word, then blow apart.' },
     kinetic:   { mode: 'lyrics', 'lyrics.style': 'kinetic',   'vfx.mode': 'streaks',  'lights.style': 'spectrum', 'lights.colors': 'album',     d: 'Words punch, slide and spin in like a music video, with light streaks flying past.' },
     cutout:    { mode: 'lyrics', 'lyrics.style': 'cutout',    'vfx.mode': 'off',      'lights.style': 'chase',    'lights.colors': 'sunset',    d: 'A ransom note: letters cut from magazines slap down as each word is sung.' },
-    comic:     { mode: 'lyrics', 'lyrics.style': 'comic',     'vfx.mode': 'confetti', 'lights.style': 'flow',     'lights.colors': 'album',     d: 'Panels cut from the album cover, speech bubbles, and POW! on the big words.' },
+    comic:     { mode: 'lyrics', 'lyrics.style': 'comic',     'vfx.mode': 'confetti', 'lights.style': 'flow',     'lights.colors': 'album',     d: 'Comic panels with pictures you choose, speech bubbles, and POW! on the big words.' },
     vhs:       { mode: 'lyrics', 'lyrics.style': 'vhs',       'vfx.mode': 'rain',     'lights.style': 'breathe',  'lights.colors': 'vaporwave', d: 'An old camcorder tape: scanlines, color bleed and glitches on the beat.' },
     magazine:  { mode: 'lyrics', 'lyrics.style': 'magazine',  'vfx.mode': 'off',      'lights.style': 'breathe',  'lights.colors': 'album',     d: 'The album art becomes the cover photo, and each lyric is the headline.' },
     letterboard: { mode: 'lyrics', 'lyrics.style': 'letterboard', 'vfx.mode': 'leaks', 'lights.style': 'breathe', 'lights.colors': 'sunset',    d: 'White plastic letters pressed into a black felt sign, word by word.' },

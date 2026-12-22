@@ -205,7 +205,8 @@
       [...host.children].forEach((old) => leave(old, { y: ['0vh', '-104vh'], duration: 750, ease: 'inOutExpo' }, 800));
       const r = rand(hash((state.lines[idx]?.text || '') + idx)), cs = colors();
       const c1 = cs[Math.floor(r() * cs.length)], c2 = cs[(cs.indexOf(c1) + 1) % cs.length];
-      const p = mk('div', `pst pst-${'abc'[Math.floor(r() * 3)]}`);
+      const kind = 'abc'[Math.floor(r() * 3)], p = mk('div', `pst pst-${kind}`);
+      setTimeout(() => { if (p.isConnected && curStyle() === 'poster') document.body.dataset.paper = kind === 'a' ? 'light' : ''; }, 380);
       p.style.setProperty('--c1', rgb(c1)); p.style.setProperty('--c2', rgb(c2)); p.style.setProperty('--ink', lum(c1) > 0.6 ? '#111' : '#fff');
       const tr = state.track || {};
       p.innerHTML = `<div class="pst-block"></div><div class="pst-dot"></div><div class="pst-rule"></div>
@@ -239,7 +240,8 @@
   };
 
   // =====================================================================
-  // Comic: each line is a panel cut from the album cover, with a speech bubble.
+  // Comic: each line is a comic panel with a speech bubble. The pictures are the person's choice:
+  // places, their own photos, the album cover, or plain ink and dots.
   // Big moments burst out like POW!
   // =====================================================================
   const CAPTIONS = ['MEANWHILE…', 'LATER THAT NIGHT…', 'SUDDENLY…', 'MOMENTS LATER…', 'ELSEWHERE…'];
@@ -257,9 +259,14 @@
       });
       const r = rand(hash((state.lines[idx]?.text || '') + idx)), tilt = ((r() - 0.5) * 5).toFixed(1);
       const pn = mk('div', 'cpanel'); pn.dataset.k = 0;
-      const art = state.track?.artData;
-      pn.innerHTML = `<div class="cpanel-art"></div><div class="bubble ${r() < 0.5 ? 'left' : 'right'}"><div class="btxt"></div></div>`;
-      if (art) Object.assign(pn.querySelector('.cpanel-art').style, { backgroundImage: `url("${art}")`, backgroundPosition: `${Math.round(r() * 100)}% ${Math.round(r() * 100)}%`, backgroundSize: `${220 + Math.round(r() * 160)}%` });
+      pn.innerHTML = `<div class="cpanel-art"></div><div class="cbub ${r() < 0.5 ? 'left' : 'right'}"><div class="btxt"></div></div>`;
+      const pic = pn.querySelector('.cpanel-art'), cc = colors(), h = hash((state.track?.id || 'x') + ':' + idx);
+      pic.style.setProperty('--p1', rgb(cc[idx < 0 ? 0 : idx % cc.length])); pic.style.setProperty('--p2', rgb(cc[(Math.max(0, idx) + 1) % cc.length]));
+      if (S.lyrics.cardPhotos !== 'off') cardPhoto(PLACES[h % PLACES.length][1], h).then((src) => {
+        if (!src) return;
+        pic.style.backgroundImage = `url("${src}")`; pic.classList.add('loaded');
+        A()?.animate(pic, { scale: [1.12, 1.02], duration: 5200, ease: 'outQuad' });
+      });
       const chorus = idx >= 0 && isChorus(idx);
       if (chorus || r() < 0.28) pn.appendChild(mk('div', 'ccap', chorus ? 'AND AGAIN…' : CAPTIONS[Math.floor(r() * CAPTIONS.length)]));
       host.appendChild(pn);
@@ -383,34 +390,6 @@
       A().animate(roll, { y: [last.offsetHeight + 8, 0], duration: 650, ease: 'outQuad' });
     },
     onWord(s) { A()?.animate(s, { opacity: [0, 1], duration: 160, ease: 'linear' }); },
-  };
-
-  // =====================================================================
-  // Label maker: each line is punched onto a strip of colored embossing tape and stuck on the wall.
-  // =====================================================================
-  const TAPES = [['#d7261e', '#fff'], ['#111', '#f4f4f4'], ['#1d4fd6', '#fff'], ['#178a3a', '#fff'], ['#f2c400', '#111'], ['#7a2bd6', '#fff']];
-  V.labels = {
-    font: 'archivo',
-    init() { $l().appendChild(mk('div', 'lbl')); this.row = 0; },
-    line(idx) {
-      const host = $l().querySelector('.lbl'); if (!host) return [];
-      $l().querySelectorAll('.tape.cur').forEach((e) => e.classList.remove('cur'));
-      if (idx < 0 || state.lines[idx].text === '♪') return [];
-      const ROWS = 6, row = this.row++ % ROWS;
-      // a strip already in this row peels off
-      host.querySelectorAll(`.tape[data-row="${row}"]`).forEach((t) => leave(t, { rotate: [t.dataset.rot, +t.dataset.rot + 25], y: '60vh', opacity: 0, duration: 700 }, 800));
-      const r = rand(hash(state.lines[idx].text + idx)), [bg, fg] = TAPES[Math.floor(r() * TAPES.length)];
-      const t = mk('div', 'tape cur'); t.dataset.row = row;
-      const rot = ((r() - 0.5) * 7).toFixed(1); t.dataset.rot = rot;
-      const chars = state.lines[idx].text.length, size = Math.min(3.4, 78 / (chars * 0.95));
-      t.style.cssText = `--bg:${bg};--fg:${fg};font-size:calc(min(${size.toFixed(2)}vw, 6.2vh) * var(--lyricScale));top:${(8 + row * 12).toFixed(1)}vh;left:${(4 + r() * Math.max(2, 90 - chars * size * 0.95)).toFixed(1)}vw;transform:rotate(${rot}deg)`;
-      const list = spans(idx);
-      list.forEach((s) => { t.appendChild(s); t.appendChild(document.createTextNode(' ')); });
-      host.appendChild(t);
-      A()?.animate(t, { clipPath: ['inset(0 100% 0 0)', 'inset(0 0% 0 0)'], duration: 500, ease: 'outQuad' });
-      return list;
-    },
-    onWord(s) { A()?.animate(s, { scale: [1.35, 1], duration: 180, ease: 'outQuad' }); },
   };
 
   // =====================================================================

@@ -93,6 +93,7 @@
           <div id="title" class="p-title"></div>
           <div id="artist" class="p-artist"></div>
           <div id="device" class="p-device"></div>
+          <div id="albumCount" class="album-count" hidden></div>
         </div>
         <div class="p-progress">
           <span id="tCur">0:00</span>
@@ -116,6 +117,7 @@
       <button data-mode="cover">Cover</button>
       <button data-mode="vinyl">Vinyl</button>
       <span class="sep"></span>
+      <button id="miniBtn" class="app-only" title="Thin lyric bar on top of your other windows (N)">Mini</button>
       <button id="beatBtn" title="React to the music's beat">♪ Beat</button>
       <button id="helpBtn" class="gear" title="Keyboard shortcuts (?)">?</button>
       <button id="gear" class="gear" title="Settings (S)">
@@ -148,10 +150,29 @@
         <dt>[ ]</dt><dd>Lyrics early / late for this song</dd>
         <dt>F</dt><dd>Fullscreen (Esc to leave)</dd>
         <dt>T</dt><dd>Always on top</dd>
+        <dt>N</dt><dd>Mini mode, a thin lyric bar</dd>
+        <dt>H</dt><dd>Save this line for your recap</dd>
+        <dt>R</dt><dd>Weekly recap</dd>
         <dt>S</dt><dd>Settings</dd>
         <dt>?</dt><dd>This list</dd>
       </dl>
       <p>Click the progress bar to jump anywhere in the song.</p>
+    </div>
+  </div>
+  <div id="recap" class="recap" role="dialog" aria-label="Weekly recap">
+    <canvas id="recapCard" width="1080" height="1920"></canvas>
+    <div class="recap-side">
+      <button id="recapClose" class="x" aria-label="Close">×</button>
+      <h2>Weekly recap</h2>
+      <div class="recap-week"><button id="recapPrev" aria-label="Earlier week">‹</button><span id="recapWeek"></span><button id="recapNext" aria-label="Later week">›</button></div>
+      <p id="recapEmpty" class="recap-empty"></p>
+      <div class="recap-btns">
+        <button id="recapSave" class="btn primary">Save picture</button>
+        <button id="recapCopy" class="btn">Copy picture</button>
+        <button id="recapLook" class="btn"></button>
+        <button id="recapLine" class="btn">Change the line</button>
+      </div>
+      <p class="recap-tip">Press H while a line plays to save it as a favorite. Saved lines show up here first.</p>
     </div>
   </div>
   <div id="fxLayer" class="fx-layer" aria-hidden="true"></div>
@@ -164,9 +185,13 @@
   <script src="fx.js"></script>
   <script src="views.js"></script>
   <script src="views-more.js"></script>
+  <script src="views-live.js"></script>
   <script src="vfx.js"></script>
   <script src="dual.js"></script>
   <script src="vibe.js"></script>
+  <script src="mini.js"></script>
+  <script src="drop.js"></script>
+  <script src="recap.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

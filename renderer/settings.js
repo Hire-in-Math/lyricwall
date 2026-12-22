@@ -15,6 +15,9 @@ const DEFAULTS = {
   source: '',
   dual: { layout: 'hook', style: 'poster', jumps: true },
   vfx: { mode: 'auto', amount: 0.7 },
+  mini: { size: 'medium', place: 'top', look: 'glass' },
+  drop: { mode: 'new', colors: true },
+  recap: { on: true },
   mode: 'lyrics',
   lights: {
     enabled: true, style: 'flow', colors: 'rainbow', custom: ['#ff0080', '#7a00ff', '#00d0ff'],
@@ -22,7 +25,7 @@ const DEFAULTS = {
   },
   beat: { enabled: true, sensitivity: 0.5, pulseArt: true },
   bg: { source: 'album', imagePath: '', folderPath: '', slideSec: 30, blur: 0.25, dim: 0.35, grain: true },
-  lyrics: { style: 'auto', noLyrics: 'cover', font: 'auto', wordByWord: true, emphasis: true, icons: true, size: 1, cardPhotos: 'places', cardFolder: '', onArtModes: true, cardEvery: 4 },
+  lyrics: { style: 'auto', noLyrics: 'cover', font: 'auto', wordByWord: true, emphasis: true, icons: true, size: 1, cardPhotos: 'places', cardFolder: '', cardFiles: [], onArtModes: true, cardEvery: 4 },
   player: { show: true, autoHide: false, pausedClock: true },
   window: { onTop: false, launchFullscreen: false, openAtLogin: false },
   offsetMs: 0,
@@ -37,12 +40,15 @@ function deepMerge(base, over) {
   return out;
 }
 const EMBED = new URLSearchParams(location.search).has('embed');
-const RETIRED_STYLES = { cloud: 'stars', wave: 'focus' };
+const RETIRED_STYLES = { cloud: 'stars', wave: 'focus', labels: 'stack' };
 const S = (() => {
   if (EMBED) return deepMerge(DEFAULTS, {});
   try {
-    const saved = deepMerge(DEFAULTS, JSON.parse(localStorage.getItem('lw-settings') || '{}'));
+    const raw = JSON.parse(localStorage.getItem('lw-settings') || '{}'), saved = deepMerge(DEFAULTS, raw);
+    // people who already chose their light colors keep them; album drop only takes over the default rainbow
+    if (!raw.drop && raw.lights?.colors && raw.lights.colors !== 'rainbow') saved.drop.colors = false;
     if (RETIRED_STYLES[saved.lyrics.style]) saved.lyrics.style = RETIRED_STYLES[saved.lyrics.style];
+    if (RETIRED_STYLES[saved.dual.style]) saved.dual.style = RETIRED_STYLES[saved.dual.style];
     return saved;
   } catch { return deepMerge(DEFAULTS, {}); }
 })();
@@ -58,12 +64,13 @@ function sset(path, v) {
 // ---------- Lyric styles and fonts ----------
 const STYLE_GROUPS = [
   ['Automatic', [['auto', 'Auto-Vibe', 'Picks a style that fits each song from its genre and how the lyrics move.']]],
+  ['Big screen', [['ride', 'Camera ride', 'A camera flies along a trail of giant words, swinging round corners as they\'re sung.'], ['slam', 'Color slam', 'Every phrase takes over the whole screen in flat color, each with a different move.'], ['concert', 'Main stage', 'A live show: words on a giant LED wall, light beams, a jumping crowd, and flames on the chorus.'], ['shatter', 'Shattered glass', 'Every word cracks the glass, and the next line smashes straight through it.'], ['nova', 'Supernova', 'Thousands of glowing particles rush together into each word, then blow apart.']]],
   ['Classic', [['chat', 'Messages', 'Chat bubbles with photo cards from real places.'], ['scroll', 'Scroll', 'A lyric sheet that scrolls; the current line stays sharp.'], ['focus', 'Karaoke', 'Big lines that fill in word by word.'], ['minimal', 'Minimal', 'One clean line at a time.']]],
-  ['Big type', [['kinetic', 'Kinetic', 'Words punch, slide and spin in like a lyric video.'], ['poster', 'Poster', 'Every line becomes a bold gig poster, words sliding up into place.'], ['cutout', 'Cutout', 'A ransom note: letters cut from magazines slap down as they\'re sung.'], ['magazine', 'Magazine cover', 'The album art is the cover photo and each lyric is the headline.'], ['letterboard', 'Letter board', 'White plastic letters pressed into a black felt sign, word by word.'], ['grid', 'Split-flap grid', 'Words flip onto giant tiles. The chorus lights them up.'], ['editorial', 'Editorial spread', 'A magazine page: huge serif type beside the album art.'], ['stack', 'Gravity stack', 'Lines drop and pile up, then shatter on the chorus.'], ['fisheye', 'Fisheye lens', 'The sung word swells under a lens, with its icon above it.']]],
+  ['Big type', [['kinetic', 'Kinetic', 'Words punch, slide and spin in like a lyric video.'], ['poster', 'Poster', 'Every line becomes a bold gig poster, words sliding up into place.'], ['cutout', 'Cutout', 'A ransom note: letters cut from magazines slap down as they\'re sung.'], ['magazine', 'Magazine cover', 'The album art is the cover photo and each lyric is the headline.'], ['letterboard', 'Letter board', 'White plastic letters pressed into a black felt sign, word by word.'], ['grid', 'Split-flap grid', 'Words flip onto giant tiles. The chorus lights them up.'], ['editorial', 'Editorial spread', 'A magazine page: huge serif type beside the album art.'], ['stack', 'Gravity stack', 'Lines drop and pile up, then shatter on the chorus.'], ['fisheye', 'Fisheye lens', 'Words drop from the top, pop as they swell through a giant lens, then sink out of the bottom.']]],
   ['Bass & motion', [['spotlight', 'Spotlight', 'A wall of hidden lyrics lit by a glowing orb that chases the singer.'], ['shockwave', 'Shockwave', 'Each line slams in and blasts the old words to the edges.'], ['tunnel', '3D tunnel', 'Lines fly out of the distance and rush past you.'], ['vhs', 'VHS tape', 'An old camcorder tape: scanlines, color bleed and glitches on the beat.']]],
   ['Ambient', [['ink', 'Liquid ink', 'Crisp words that melt into colored smoke when the line ends.'], ['stars', 'Constellation', 'Lines drift like stars and connect when they\'re sung.'], ['cinema', 'Cinema subtitles', 'Letterbox bars and movie subtitles over ambient light.'], ['neon', 'Neon sign', 'A glowing neon tube sign that lights up word by word.']]],
-  ['Cinematic', [['titles', 'Opening titles', 'Bold shapes in the album\'s colors sweep across, like a 60s movie intro.'], ['comic', 'Comic book', 'Panels cut from the album cover, speech bubbles, and POW! on the big words.']]],
-  ['Playful', [['receipt', 'Receipt', 'The lyrics print out of a receipt printer, each line priced at its timestamp.'], ['labels', 'Label maker', 'Each line is punched onto colored embossing tape and stuck on the wall.'], ['polaroid', 'Polaroids', 'Each line is a photo dropped on a table.'], ['ticker', 'LED ticker', 'A glowing dot-matrix sign scrolling across the screen.'], ['terminal', 'Terminal', 'Lyrics type themselves out like live code.'], ['split', 'Call & response', 'Main vocals on one side, ad-libs and echoes on the other.']]],
+  ['Cinematic', [['titles', 'Opening titles', 'Bold shapes in the album\'s colors sweep across, like a 60s movie intro.'], ['comic', 'Comic book', 'Comic panels with your choice of pictures, speech bubbles, and POW! on the big words.']]],
+  ['Playful', [['receipt', 'Receipt', 'The lyrics print out of a receipt printer, each line priced at its timestamp.'], ['polaroid', 'Polaroids', 'Each line is a photo dropped on a table.'], ['ticker', 'LED ticker', 'A glowing dot-matrix sign scrolling across the screen.'], ['terminal', 'Terminal', 'Lyrics type themselves out like live code.'], ['split', 'Call & response', 'Main vocals on one side, ad-libs and echoes on the other.']]],
 ];
 const STYLE_LIST = STYLE_GROUPS.flatMap(([, list]) => list).filter((x) => x[0] !== 'auto');
 const AUTO_INFO = STYLE_GROUPS[0][1][0];
@@ -87,6 +94,7 @@ const DUAL_HINTS = {
 };
 const BG_SRC = [['album', 'Album colors'], ['albumArt', 'Album art'], ['image', 'Your image'], ['folder', 'Photo slideshow'], ['black', 'Black']];
 const label = (list, v) => (list.find((x) => x[0] === v) || [, v])[1];
+const PHOTO_STYLES = ['chat', 'polaroid', 'comic'];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 // ---------- Panel schema ----------
@@ -100,8 +108,10 @@ const SCHEMA = [
     { key: 'lyrics.wordByWord', label: 'Word by word', type: 'toggle' },
     { key: 'lyrics.emphasis', label: 'Emphasize loud words', type: 'toggle', hint: () => 'Words sung harder get bigger and brighter.' },
     { key: 'lyrics.icons', label: 'Word icons', type: 'toggle', hint: () => 'Words like fire, money or moon pop a matching icon.' },
-    { key: 'lyrics.cardPhotos', label: 'Photos', type: 'seg', options: [['places', 'Places'], ['folder', 'My photos'], ['album', 'Album art'], ['off', 'Off']], when: () => ['chat', 'polaroid'].includes(effStyle()) },
-    { key: 'lyrics.cardFolder', label: 'Photo folder', type: 'folder', when: () => ['chat', 'polaroid'].includes(effStyle()) && S.lyrics.cardPhotos === 'folder' },
+    { key: 'lyrics.cardPhotos', label: 'Photos', type: 'seg', options: [['places', 'Places'], ['files', 'Pick photos'], ['folder', 'A folder'], ['album', 'Album art'], ['off', 'Off']], when: () => PHOTO_STYLES.includes(effStyle()),
+      hint: () => ({ places: 'Photos of real cities and streets, a new one each time.', files: 'Choose the exact pictures you want. They show up in turn.', folder: 'Uses every picture in a folder you choose.', album: 'Uses the album cover.', off: effStyle() === 'comic' ? 'Comic dots and color, no pictures.' : '' }[S.lyrics.cardPhotos]) },
+    { key: 'lyrics.cardFiles', label: 'Your photos', type: 'files', when: () => PHOTO_STYLES.includes(effStyle()) && S.lyrics.cardPhotos === 'files' },
+    { key: 'lyrics.cardFolder', label: 'Photo folder', type: 'folder', when: () => PHOTO_STYLES.includes(effStyle()) && S.lyrics.cardPhotos === 'folder' },
     { key: 'lyrics.cardEvery', label: 'Card every', type: 'range', min: 2, max: 8, step: 1, fmt: (v) => v + ' lines', when: () => effStyle() === 'chat' && S.lyrics.cardPhotos !== 'off' },
     { key: 'lyrics.onArtModes', label: 'Lyrics in Cover & Vinyl', type: 'toggle' },
     { key: 'lyrics.noLyrics', label: 'Songs without lyrics', type: 'seg', options: [['cover', 'Show the cover'], ['stay', 'Keep the style']] },
@@ -110,7 +120,7 @@ const SCHEMA = [
   { id: 'lights', title: 'RGB lights', summary: () => S.lights.enabled ? `${label(LIGHT_FX, S.lights.style)}, ${S.lights.colors === 'album' ? 'album colors' : S.lights.colors}` : 'Off', items: [
     { key: 'lights.enabled', label: 'Edge lights', type: 'toggle' },
     { key: 'lights.style', label: 'Effect', type: 'select', options: LIGHT_FX },
-    { key: 'lights.colors', label: 'Colors', type: 'palette' },
+    { key: 'lights.colors', label: 'Colors', type: 'palette', hint: () => (Drop.colorsOn() ? 'Album drop is using each album\'s colors right now. Pick one here to use yours instead.' : '') },
     { key: 'lights.custom', label: 'Your colors', type: 'colors', when: () => S.lights.colors === 'custom' },
     { key: 'lights.speed', label: 'Speed', type: 'range', min: 0, max: 1, step: 0.01, fmt: pct },
     { key: 'lights.brightness', label: 'Brightness', type: 'range', min: 0.1, max: 1, step: 0.01, fmt: pct },
@@ -128,7 +138,7 @@ const SCHEMA = [
     { key: 'bg.dim', label: 'Darken', type: 'range', min: 0, max: 0.9, step: 0.01, fmt: pct, when: () => S.bg.source !== 'black' },
     { key: 'bg.grain', label: 'Film grain', type: 'toggle' },
   ]},
-  { id: 'vfx', title: 'Screen effects', summary: () => S.vfx.mode === 'off' ? 'Off' : S.vfx.mode === 'auto' ? 'Auto: ' + label(VFX_MODES, window.VFX?.current() || 'embers') : label(VFX_MODES, S.vfx.mode), items: [
+  { id: 'vfx', title: 'Screen effects', summary: () => S.vfx.mode === 'off' ? 'Off' : S.vfx.mode === 'auto' ? 'Auto: ' + label(VFX_MODES, VFX.current()) : label(VFX_MODES, S.vfx.mode), items: [
     { key: 'vfx.mode', label: 'Effect', type: 'select', options: VFX_MODES, hint: () => 'Things that drift and fly across the screen in the album\'s colors. Stronger with Beat on.' },
     { key: 'vfx.amount', label: 'Amount', type: 'range', min: 0.2, max: 1.5, step: 0.05, fmt: pct, when: () => S.vfx.mode !== 'off' },
   ] },
@@ -137,7 +147,25 @@ const SCHEMA = [
     { key: 'beat.sensitivity', label: 'Sensitivity', type: 'range', min: 0, max: 1, step: 0.01, fmt: pct },
     { key: 'beat.pulseArt', label: 'Art bumps to the beat', type: 'toggle' },
   ]},
-  { id: 'dual', title: 'Dual screen', when: () => !!window.lw, summary: () => (window.Dual?.on ? label(DUAL_LAYOUTS, S.dual.layout) : 'Off'), items: [
+  { id: 'drop', title: 'Album drop', summary: () => ({ new: 'New albums', always: 'Every album', off: 'Off' }[S.drop.mode]), items: [
+    { key: 'drop.mode', label: 'Play an opening for', type: 'seg', options: [['new', 'New albums'], ['always', 'Every album'], ['off', 'Off']],
+      hint: () => ({ new: 'The first time you play an album, it gets its own opening. A counter shows which track you\'re on.', always: 'Plays each time the album changes. A counter shows which track you\'re on.', off: 'No openings or track counter.' }[S.drop.mode]) },
+    { key: 'drop.colors', label: 'Lights in the album\'s colors', type: 'toggle', when: () => S.drop.mode !== 'off' },
+    { key: '_dropTry', label: 'See it with this album', type: 'action', text: 'Play', run: () => Drop.preview() },
+  ] },
+  { id: 'mini', title: 'Mini mode', when: () => !!window.lw, summary: () => 'A thin lyric bar', items: [
+    { key: '_mini', label: 'Lyric bar', type: 'action', text: 'Open', run: () => window.lw.miniSet(true), hint: () => 'A thin bar that stays on top of your other windows while you work. Press N to open it. Drag it anywhere; the arrows button brings the full window back.' },
+    { key: 'mini.place', label: 'Position', type: 'seg', options: [['top', 'Top'], ['bottom', 'Bottom']] },
+    { key: 'mini.size', label: 'Size', type: 'seg', options: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] },
+    { key: 'mini.look', label: 'Look', type: 'seg', options: [['glass', 'Dark bar'], ['clear', 'Just the words']] },
+  ] },
+  { id: 'recap', title: 'Weekly recap', when: () => !EMBED, summary: () => (S.recap.on ? 'On' : 'Off'), items: [
+    { key: '_recap', label: 'This week\'s card', type: 'action', text: 'Open', run: () => Recap.open(), hint: () => 'Your most-played songs and a favorite line, ready to post. Press R to open it, and H to save the line that\'s playing.' },
+    { key: 'recap.on', label: 'Keep listening history', type: 'toggle', hint: () => 'Counts the songs you play while LyricWall is open. It stays on this computer.' },
+    { key: '_recapClear', label: 'Listening history', type: 'action', text: () => (UI.sure ? 'Click again to clear' : 'Clear'), when: () => !!window.lw,
+      run: async () => { if (!UI.sure) { UI.sure = true; renderSettings(); setTimeout(() => { UI.sure = false; if (UI.open === 'recap') renderSettings(); }, 3500); return; } UI.sure = false; await window.lw.historyClear(); window.toast?.('Listening history cleared'); renderSettings(); } },
+  ] },
+  { id: 'dual', title: 'Dual screen', when: () => !!window.lw, summary: () => (Dual.on ? label(DUAL_LAYOUTS, S.dual.layout) : 'Off'), items: [
     { key: '_dualOn', label: 'Second screen', type: 'action', text: () => (Dual.on ? 'Turn off' : 'Turn on'),
       run: async () => { const r = await window.lw.dualSet(!Dual.on); if (r && !r.ok) window.toast?.(r.error); },
       hint: () => (Dual.on ? `Showing on ${Dual.me.there || 'your other screen'}. ${document.body.classList.contains('os-darwin') ? 'Cmd' : 'Ctrl'}+D turns it on and off.`
@@ -244,6 +272,20 @@ function renderItem(it) {
       if (p) { sset(it.key, p); renderSettings(); }
     };
     wrap.appendChild(b); row.appendChild(wrap);
+  } else if (it.type === 'files') {
+    const box = el('div', 'thumbs');
+    (v || []).forEach((p, i) => {
+      const t = el('div', 'thumb'); t.title = shortPath(p);
+      window.lw?.readImage(p, 160).then((src) => { if (src) t.style.backgroundImage = `url("${src}")`; else t.classList.add('missing'); });
+      const x = el('button', 'color-x', '×'); x.setAttribute('aria-label', 'Remove photo'); x.onclick = () => { sset(it.key, sget(it.key).filter((_, j) => j !== i)); renderSettings(); };
+      t.appendChild(x); box.appendChild(t);
+    });
+    const add = el('button', 'thumb thumb-add', '+'); add.setAttribute('aria-label', 'Add photos');
+    add.onclick = async () => {
+      if (!window.lw) return window.toast?.('Only works in the app');
+      const got = await window.lw.pickImages(); if (got.length) { sset(it.key, [...new Set([...sget(it.key), ...got])].slice(0, 60)); renderSettings(); }
+    };
+    box.appendChild(add); row.appendChild(box);
   } else if (it.type === 'display') {
     const ds = UI.displays;
     if (ds.length < 2) row.appendChild(el('span', 'set-note', ds.length ? 'Only one screen connected' : 'Checking screens…'));

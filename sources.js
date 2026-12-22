@@ -33,6 +33,32 @@ async function itunesLookup(artist, title) {
   return out;
 }
 
+// ---------- where a song sits on its album ("track 3 of 14"), for players that don't say ----------
+const albumCache = new Map();
+const plain = (t = '') => t.toLowerCase().replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+(single|ep|deluxe.*)$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function matchTrack(results, { title, album }) {
+  const songs = (results || []).filter((x) => x.trackNumber && x.trackCount && plain(x.trackName) === plain(title));
+  const exact = (x) => (x.collectionName || '').toLowerCase().trim() === (album || '').toLowerCase().trim();
+  // without a matching album name, the number would be a guess, so give none
+  const hit = songs.find(exact) || songs.find((x) => plain(x.collectionName) === plain(album));
+  return hit ? { no: hit.trackNumber, count: hit.trackCount } : null;
+}
+async function albumPlace(tr) {
+  if (!tr?.album || !tr.title) return null;
+  const key = `${tr.artist}|${tr.album}|${tr.title}`.toLowerCase();
+  if (albumCache.has(key)) return albumCache.get(key);
+  let out = null;
+  try {
+    const q = encodeURIComponent(`${firstArtist(tr.artist)} ${plain(tr.title)} ${plain(tr.album)}`);
+    const r = await fetch(`https://itunes.apple.com/search?term=${q}&entity=song&limit=25`, { signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return null;
+    out = matchTrack((await r.json()).results, tr);
+  } catch { return null; }
+  albumCache.set(key, out);
+  if (albumCache.size > 200) albumCache.delete(albumCache.keys().next().value);
+  return out;
+}
+
 // ======================================================================
 // Mac
 // ======================================================================
@@ -48,6 +74,7 @@ const MAC_READ = `(() => {
     out.duration = t.duration(); out.position = a.playerPosition(); out.volume = a.soundVolume();
     if (name === 'Spotify') { out.id = t.id(); out.art = t.artworkUrl(); }
     else { out.id = t.persistentID(); out.genre = t.genre(); }
+    try { out.no = t.trackNumber(); if (name === 'Music') out.count = t.trackCount(); } catch (e) {}
     return out;
   };
   const res = [];
@@ -115,6 +142,7 @@ async function macNowPlaying() {
     durationMs: Math.round(isSpotify ? p.duration : p.duration * 1000),
     progressMs: Math.round((p.position || 0) * 1000),
     playing: p.state === 'playing', device, source: 'local', app: p.app, fetchedAt: Date.now(),
+    trackNo: p.no || 0, trackCount: p.count || 0,
   };
   if (!isSpotify && p.genre) tr.genres = [String(p.genre).toLowerCase()];
   return tr;
@@ -288,7 +316,7 @@ function winControl(action, arg) {
 let lastApp = 'Spotify';
 module.exports = {
   supported: isMac || isWin,
-  itunesLookup,
+  itunesLookup, albumPlace, matchTrack,
   async nowPlaying() {
     const tr = isMac ? await macNowPlaying() : isWin ? await winNowPlaying() : { error: 'unsupported' };
     if (tr.app) lastApp = tr.app;
